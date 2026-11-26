@@ -24,7 +24,7 @@ function splitName(raw) {
   let title = head.split('\t')[0].trim();
   // Хвости від assimp: «Фасад_4» (номер дубля), «Стиралка_Bosch_…» (пробіли замінені на _)
   title = title.replace(/_\d+$/, '');
-  if (!title.includes(' ') && title.includes('_')) title = title.replace(/_/g, ' ');
+  if (!title.includes(' ') && title.includes('_')) title = title.replace(/_/g, ' ').trim(); // «Замір_» → «Замір»
   return { title, article: rest.join(' ').trim() };
 }
 
@@ -700,6 +700,21 @@ export async function loadGltfModel(buffer, title) {
     const slab = s[0] <= 160 && s[1] >= 1000; // стіна/підлога: тонка й велика (двері посудомийки — ні)
     p.wall = !SPLASH_RE.test(`${p.name.title} ${mats}`) && (WALL_RE.test(p.name.title.trim()) || (slab && !/стільниц|столешн/i.test(`${p.name.title} ${p.group.name} ${mats}`)));
   }
+  // Стіни, що стоять між камерою й меблями, ховаємо (як «розріз» кімнати): вертикальні тонкі стіни,
+  // камера по той бік стіни, що назовні від центру меблів
+  const furnCenter = box.getCenter(new THREE.Vector3());
+  const vertWalls = parts.filter((p) => p.key === 'room' && p.wall).map((p) => {
+    const k = p.size.x <= p.size.z ? 'x' : 'z';
+    if (p.size[k] > 400 || p.size.y < 1000) return null;
+    return { p, k, c: p.center[k], inSign: Math.sign(furnCenter[k] - p.center[k]) || 1 };
+  }).filter(Boolean);
+  // Що висить на стіні (двері, вікно, розетки) — ховається разом із нею
+  for (const w of vertWalls) {
+    const wb = w.p.box.clone().expandByScalar(60);
+    w.items = parts.filter((p) => p.key === 'room' && !p.wall && p !== w.p
+      && Math.abs(p.center[w.k] - w.c) < Math.max(250, p.size[w.k]) && wb.containsPoint(p.center.clone().setComponent(w.k === 'x' ? 0 : 2, w.c)));
+  }
+  const wallsBetween = (pos) => vertWalls.filter((w) => (pos[w.k] - w.c) * w.inSign < -50).flatMap((w) => [w.p, ...w.items]);
   const bounds = {
     min: box.min.clone(),
     max: box.max.clone(),
@@ -1094,7 +1109,7 @@ export async function loadGltfModel(buffer, title) {
     return inPlane && f.center.clone().sub(g.center).dot(op.dir) < -15; // стоїть позаду цих дверей
   });
   for (const part of parts) {
-    if (part.key === 'room' || !part.board) { part.slot = null; continue; }
+    if ((part.key === 'room' && part.wall) || !part.board) { part.slot = null; continue; } // стільниця з «Заміру» — так, стіни — ні
     const names = part.meshes.map((r) => matName(r.original)).join(' ');
     // Задня стінка — лише ХДФ/ДВП або тонка (до 6 мм) «ЗС»; ДСП-задня 18 мм — це корпус
     const thin = Math.min(part.size.x, part.size.y, part.size.z) <= 6;
@@ -1132,7 +1147,7 @@ export async function loadGltfModel(buffer, title) {
   for (const rec of meshes) {
     const n = matName(rec.original);
     const k = optKey(rec);
-    if (!rec.swappable || /крайка/i.test(n) || seen.has(k) || rec.part.key === 'room') continue;
+    if (!rec.swappable || /крайка/i.test(n) || seen.has(k) || (rec.part.key === 'room' && (rec.part.wall || rec.part.slot !== 'top'))) continue;
     seen.add(k);
     const short = k === n ? shortMaterial(n) : shortMaterial(n).replace(/^ДСП(\s+лам\.?)?/i, 'ХДФ').replace(/\s*фасадн\S*/i, '');
     options.push({ name: k, short, material: rec.original, swatch: swatchOf(rec.original) });
@@ -1214,7 +1229,16 @@ export async function loadGltfModel(buffer, title) {
   const isVisible = (part) => !(hiddenKeys.has(part.key) && !(part.key === 'room' && !part.wall))
     && !hiddenParts.has(part)
     && !(clientView && mode !== "xray" && part.technical)
-    && (!isolated || part.group === isolated || part.layer === isolated);
+    && (!isolated || part.group === isolated || part.layer === isolated)
+    && !cutWalls.has(part);
+  let cutWalls = new Set();
+  /** Щокадру: сховати стіни між камерою й меблями (перемальовує лише коли набір змінився). */
+  function cutaway(camPos) {
+    const next = new Set(wallsBetween(camPos));
+    if (next.size === cutWalls.size && [...next].every((p) => cutWalls.has(p))) return;
+    cutWalls = next;
+    refreshVisibility();
+  }
   function refreshVisibility() {
     for (const rec of meshes) rec.mesh.visible = isVisible(rec.part);
     if (selection.some((p) => !isVisible(p))) select(selection.filter(isVisible));
@@ -1289,6 +1313,9 @@ export async function loadGltfModel(buffer, title) {
     boxOf,
     hide,
     showAll,
+    cutaway,
+    /** Стіни між точкою (камерою) і меблями — для рендерів аркушів. */
+    wallsBetween,
     setViewMode,
     get viewMode() { return mode; },
     get hasHidden() { return hiddenParts.size > 0 || !!isolated; },

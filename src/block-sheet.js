@@ -795,7 +795,9 @@ function titlePage(viewer, model, names, info, panels) {
       }
       if (x1 > x0 && y1 > y0) frameBox = [x0, y0, x1, y1];
     }
-    for (const [m] of recs) m.visible = true;
+    // Приміщення, але без стін, що стоять між камерою й меблями
+    const cutW = new Set(model.wallsBetween ? model.wallsBetween(cam.position) : []);
+    for (const [m, p] of recs) m.visible = !cutW.has(p);
     r.render(scene, cam);
     img = document.createElement('canvas');
     img.width = RW; img.height = RH;
