@@ -820,7 +820,6 @@ async function main() {
     last = now;
     viewer.tick(dt);
     model.update(dt);
-    if (model.cutaway) model.cutaway(viewer.camera.position); // стіни між камерою й меблями — сховати
     if (drillHoles) drillHoles.update(model.viewMode === 'xray' || focusOn);
     viewer.controls.update();
     viewer.renderer.render(viewer.scene, viewer.camera);

@@ -708,13 +708,23 @@ export async function loadGltfModel(buffer, title) {
     if (p.size[k] > 400 || p.size.y < 1000) return null;
     return { p, k, c: p.center[k], inSign: Math.sign(furnCenter[k] - p.center[k]) || 1 };
   }).filter(Boolean);
-  // Що висить на стіні (двері, вікно, розетки) — ховається разом із нею
+  // Разом зі стіною — лише вмонтоване в неї (двері, коробка, наличник, вікно, розетки): центр у межах товщини стіни
+  // ± 80 мм і всередині стіни по площі. Стільниця, техніка й решта «Заміру» не ховаються ніколи.
   for (const w of vertWalls) {
     const wb = w.p.box.clone().expandByScalar(60);
     w.items = parts.filter((p) => p.key === 'room' && !p.wall && p !== w.p
-      && Math.abs(p.center[w.k] - w.c) < Math.max(250, p.size[w.k]) && wb.containsPoint(p.center.clone().setComponent(w.k === 'x' ? 0 : 2, w.c)));
+      && !/стільниц|столешн/i.test(p.name.title)
+      && Math.abs(p.center[w.k] - w.c) < w.p.size[w.k] / 2 + 80
+      && wb.containsPoint(p.center.clone().setComponent(w.k === 'x' ? 0 : 2, w.c)));
   }
-  const wallsBetween = (pos) => vertWalls.filter((w) => (pos[w.k] - w.c) * w.inSign < -50).flatMap((w) => [w.p, ...w.items]);
+  // Ховаємо лише стіну, через яку камера дивиться на меблі (промінь камера → центр меблів її перетинає)
+  const ray = new THREE.Ray();
+  const wallsBetween = (pos) => {
+    ray.origin.copy(pos);
+    ray.direction.copy(furnCenter).sub(pos).normalize();
+    return vertWalls.filter((w) => (pos[w.k] - w.c) * w.inSign < -50 && ray.intersectsBox(w.p.box))
+      .flatMap((w) => [w.p, ...w.items]);
+  };
   const bounds = {
     min: box.min.clone(),
     max: box.max.clone(),
