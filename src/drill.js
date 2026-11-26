@@ -41,6 +41,23 @@ export async function loadDrill(name, tg) {
   }
 }
 
+/**
+ * Лише те, що виготовляємо: панелі й фурнітура. Приміщення (блок «Замір/Заміри/Стіна»: стіни, підлога, двері, розетки)
+ * і техніка (мийка, плита, холодильник…) у списки виробництва, специфікації й аркуші не йдуть.
+ */
+const ROOM_BLOCK = /^(замір|заміри|стіна|стены|стена)$/i;
+const NOT_OURS = /розетк|вимикач|вимикач|выключат|плита|варильн|мийк|мойк|раковин|холодильн|посудом|посудамой|духов|витяжк|вытяжк|стиралк|пральн|bosch|siemens|electrolux|samsung|whirlpool|змішувач|смесит|кран|каналізац|виводи|бойлер|телевіз|телевиз/i;
+export function onlyProduction(panels) {
+  if (!Array.isArray(panels)) return panels;
+  const room = (path) => (path || []).some((x) => ROOM_BLOCK.test(String(x).trim()));
+  // Стільниця лишається, навіть якщо лежить у «Замірі»; «Потолок» шафи — це кришка корпусу, не стеля
+  const top = (p) => /стільниц|столешн/i.test(`${p.name} ${p.mat} ${(p.path || []).join(' ')}`);
+  const out = panels.filter((p) => top(p) || (!room(p.path) && !/^(f|l|r|підлога)$/i.test(String(p.name || '').trim())));
+  out.spec = (panels.spec || []).filter((s) => !room(s.path) && !NOT_OURS.test(s.name || '') && !(s.path || []).some((x) => NOT_OURS.test(String(x))));
+  out.info = panels.info;
+  return out;
+}
+
 /** Знайти деталь присадки для деталі моделі — за габаритом у глобальних координатах (±1,5 мм). */
 export function matchPanel(panels, box) {
   if (!panels || !box) return null;

@@ -10,7 +10,7 @@ import { prepareKp } from './kp.js';
 import { createDims, boxDims, overallDims } from './dims.js';
 import { MANAGER_TELEGRAM } from './contact.js';
 import { notify } from './notify.js';
-import { loadDrill, matchPanel, showDrill } from './drill.js';
+import { loadDrill, matchPanel, showDrill, onlyProduction } from './drill.js';
 import { showProduction } from './production.js';
 import { createDrillHoles } from './drill-holes.js';
 import { fetchFile } from './files.js';
@@ -255,9 +255,9 @@ async function main() {
       ? Promise.resolve((() => { try { const d = JSON.parse(sessionStorage.getItem('drilltest')); return Object.assign(d.panels, { spec: d.spec || [], info: d.info || {} }); } catch { return null; } })())
       : null;
     (devDrill || loadDrill(name, tg)).then((p) => {
-      drillPanels = p;
+      drillPanels = onlyProduction(p); // без стін, підлоги, розеток і техніки — лише панелі й фурнітура
       // Отвори присадки в 3D — у рентгені та при вибраній деталі (менеджеру)
-      if (p) drillHoles = createDrillHoles(model, p);
+      if (p) drillHoles = createDrillHoles(model, drillPanels);
       if (p) refreshInfo();
     });
   }
