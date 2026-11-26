@@ -242,6 +242,8 @@ async function main() {
 
   // ---- Вибір деталі або цілого блоку ----
   let blockMode = false;
+  let layerMode = false; // вибір цілим шаром (up / down), коли в моделі є шари з блоками
+  const selGroup = () => (layerMode && current.layer ? current.layer : current.group);
   let current = null; // вибрана деталь (для блоку — будь-яка деталь блоку)
   // Присадка: лише менеджеру (ключ від воркера за підписом Telegram); у клієнта — null, кнопки немає
   let drillPanels = null;
@@ -267,10 +269,10 @@ async function main() {
     }
     const d = model.describe(current);
     if (blockMode && isGlbModel) {
-      const box = model.boxOf(current.group.parts);
+      const box = model.boxOf(selGroup().parts);
       const s = box.getSize(box.min.clone());
-      d.title = current.group.name;
-      d.dims = `${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)} мм (габарит блоку)`;
+      d.title = (layerMode ? 'Шар · ' : '') + selGroup().name;
+      d.dims = `${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)} мм (габарит ${layerMode ? 'шару' : 'блоку'})`;
       d.material = '';
       d.article = '';
       d.group = '';
@@ -279,7 +281,7 @@ async function main() {
       isolated: !!model.isolated,
       onIsolate: () => {
         if (model.isolated) showAll();
-        else { model.isolate(current.group); refreshTools(); refreshInfo(); viewer.focusBox(model.boxOf(current.group.parts)); }
+        else { model.isolate(selGroup()); refreshTools(); refreshInfo(); viewer.focusBox(model.boxOf(selGroup().parts)); }
       },
       onFocus: () => viewer.focusBox(model.boxOf(selectedParts())),
     } : null;
@@ -289,7 +291,7 @@ async function main() {
     info.show(d, actions);
   }
 
-  const selectedParts = () => (!current ? [] : blockMode && isGlbModel ? current.group.parts : [current]);
+  const selectedParts = () => (!current ? [] : blockMode && isGlbModel ? selGroup().parts : [current]);
 
   /** Вибрана деталь показується рентгеном: сама прозора, кріплення й фурнітура в ній видно крізь усе. */
   function selectPart(part) {
@@ -399,6 +401,7 @@ async function main() {
   function refreshTools() {
     if (!isGlbModel) return;
     tools.block.setAttribute('aria-pressed', String(blockMode));
+    { const cap = tools.block.querySelector('.tool-cap'); if (cap) cap.textContent = layerMode ? 'Шар' : 'Блок'; }
     tools.anim.setAttribute('aria-pressed', String(animMode));
     if (tools.led) {
       tools.led.setAttribute('aria-pressed', String(ledOn));
@@ -416,9 +419,12 @@ async function main() {
 
     tool('scan', 'Сканувати QR-код деталі', ICONS.scan, () => scanPart(), 'Сканувати');
     tool('block', 'Вибір цілим блоком', ICONS.block, () => {
-      blockMode = !blockMode;
+      // По колу: деталь → блок → шар (якщо в моделі є шари з блоками) → деталь
+      if (!blockMode) { blockMode = true; layerMode = false; }
+      else if (!layerMode && model.hasLayers) layerMode = true;
+      else { blockMode = false; layerMode = false; }
       if (current) selectPart(current); else refreshTools();
-      toast($('toast'), blockMode ? 'Вибір блоком: натисніть на будь-яку деталь блоку' : 'Вибір окремої деталі');
+      toast($('toast'), !blockMode ? 'Вибір окремої деталі' : layerMode ? 'Вибір шаром: натисніть на будь-яку деталь шару' : 'Вибір блоком: натисніть на будь-яку деталь блоку');
     }, 'Блок');
     let animTap = 0;
     let demoRun = 0; // номер поточного демо; новий натиск зупиняє старе
@@ -503,7 +509,7 @@ async function main() {
       return;
     }
     current = found[0];
-    model.select(blockMode ? current.group.parts : found);
+    model.select(blockMode ? selGroup().parts : found);
     refreshInfo();
     refreshTools();
     viewer.focusBox(model.boxOf(found));

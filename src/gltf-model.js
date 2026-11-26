@@ -617,10 +617,32 @@ export async function loadGltfModel(buffer, title) {
 
   // Групи: блок верхнього рівня з БАЗИСу («Шафа», «МН - 1 Фасад L», «Стіна»…), до якого належить деталь
   const isContainer = (n) => !n || /^(node|model|модель|заміри|замір)$/i.test(splitName(n.name).title.trim()) || n.isScene;
-  const groups = new Map();
+  // Шар (up / down у БАЗИСі) — вузол верхнього рівня, майже весь складений з блоків (≥2 дочірні вузли по ≥3 деталі,
+  // разом ≥80% деталей). Тоді блок — дочірній вузол шару, а шар — окремий рівень вибору.
+  const topOf = (part) => { let g = part.node; while (g.parent && !isContainer(g.parent)) g = g.parent; return g; };
+  const childOf = (part, top) => { let c = part.node; while (c.parent && c.parent !== top) c = c.parent; return c.parent === top ? c : null; };
+  const byTop = new Map();
   for (const part of parts) {
-    let g = part.node;
-    while (g.parent && !isContainer(g.parent)) g = g.parent;
+    const t = topOf(part);
+    if (!byTop.has(t)) byTop.set(t, []);
+    byTop.get(t).push(part);
+  }
+  const isLayer = new Map();
+  for (const [t, list] of byTop) {
+    const cnt = new Map();
+    for (const p of list) { const c = childOf(p, t); if (c && c !== p.node) cnt.set(c, (cnt.get(c) || 0) + 1); }
+    const big = [...cnt.values()].filter((n) => n >= 3);
+    isLayer.set(t, big.length >= 2 && big.reduce((a, b) => a + b, 0) >= list.length * 0.8);
+  }
+  const groups = new Map();
+  const layers = new Map();
+  for (const part of parts) {
+    const t = topOf(part);
+    if (!layers.has(t)) layers.set(t, { name: splitName(t.name).title || part.name.title, parts: [], layer: true });
+    part.layer = layers.get(t);
+    part.layer.parts.push(part);
+    let g = t;
+    if (isLayer.get(t)) { const c = childOf(part, t); if (c && c !== part.node) g = c; }
     if (!groups.has(g)) groups.set(g, { name: splitName(g.name).title || part.name.title, parts: [] });
     part.group = groups.get(g);
     part.group.parts.push(part);
@@ -1192,7 +1214,7 @@ export async function loadGltfModel(buffer, title) {
   const isVisible = (part) => !(hiddenKeys.has(part.key) && !(part.key === 'room' && !part.wall))
     && !hiddenParts.has(part)
     && !(clientView && mode !== "xray" && part.technical)
-    && (!isolated || part.group === isolated);
+    && (!isolated || part.group === isolated || part.layer === isolated);
   function refreshVisibility() {
     for (const rec of meshes) rec.mesh.visible = isVisible(rec.part);
     if (selection.some((p) => !isVisible(p))) select(selection.filter(isVisible));
@@ -1270,6 +1292,8 @@ export async function loadGltfModel(buffer, title) {
     setViewMode,
     get viewMode() { return mode; },
     get hasHidden() { return hiddenParts.size > 0 || !!isolated; },
+    /** Чи є в моделі шари з блоками (up / down): тоді вибір іде деталь → блок → шар. */
+    hasLayers: parts.some((p) => p.layer && p.layer.parts !== p.group.parts && p.layer.parts.length > p.group.parts.length),
     setExplode(t) { explodeTarget = Math.min(1, Math.max(0, t)); },
     get explodeTarget() { return explodeTarget; },
     /** Габарит меблів у повністю розібраному стані — щоб камера відійшла й усе влізло. */
