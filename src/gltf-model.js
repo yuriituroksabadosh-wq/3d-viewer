@@ -87,7 +87,7 @@ function mergeWorld(list) {
 const TECHNICAL = /^(#[0-9]+ *)?(шкант|конфірмат|комформат|конфирмат|мініфікс|минификс|дюбель|отвір|отверстие|саморіз|саморез|шуруп|стяжк|полкотримач|ексцентрик|линия стыка|лінія стику)/i;
 
 const isFacadeName = (n) => n.startsWith('фасад') || n === 'двері';
-const isRoomName = (n) => n === 'стіна' || n === 'заміри';
+const isRoomName = (n) => n === 'стіна' || n === 'заміри' || n === 'замір';
 
 // ---- Кріплення, яких немає в .dae: шканти, конфірмати, мініфікси, дюбелі ----
 // shape: профіль (радіус, відстань від точки кріплення) для тіла обертання — як виглядає насправді
@@ -492,6 +492,44 @@ function findOpeners(parts) {
     openers.push({ kind: 'drawer', dir: out, slide: Math.max(150, depth * 0.75), facade: f, parts: [f, ...box, ...hs] });
     box.concat(hs).forEach((p) => used.add(p));
   }
+  // Внутрішні шухляди (за дверима, без власного фасаду): висуваються в бік дверей, відкриваючи їх
+  for (const g of drawerGroups.values()) {
+    const free = g.parts.filter((p) => !used.has(p));
+    if (free.length < 2) continue;
+    const gb = g.box;
+    const gc = gb.getCenter(new THREE.Vector3());
+    let door = null;
+    let best = 800;
+    for (const op of openers) {
+      if (op.kind !== 'door') continue;
+      const f = op.facade;
+      const ft = f.size.x <= f.size.y && f.size.x <= f.size.z ? 0 : f.size.z <= f.size.y ? 2 : 1;
+      if (ft === 1) continue;
+      const FU = AX[ft === 0 ? 2 : 0], FT = AX[ft];
+      const ov = Math.min(gb.max[FU], f.box.max[FU]) - Math.max(gb.min[FU], f.box.min[FU]);
+      if (ov < 0.5 * (gb.max[FU] - gb.min[FU])) continue;
+      if (gc.y < f.box.min.y - 20 || gc.y > f.box.max.y + 20) continue;
+      const d = Math.abs(f.center[FT] - gc[FT]);
+      if (d < best) { best = d; door = op; }
+    }
+    let dir;
+    if (door) dir = door.dir.clone();
+    else {
+      // Без дверей попереду (кутова шафа): напрям — від задньої царги до передньої стінки ящика
+      const frontP = free.find((p) => /фасад|пер/i.test(p.name.title));
+      const backP = free.find((p) => /зад/i.test(p.name.title));
+      if (!frontP || !backP) continue;
+      const v = frontP.center.clone().sub(backP.center);
+      v.y = 0;
+      if (v.lengthSq() < 1) continue;
+      dir = Math.abs(v.x) > Math.abs(v.z) ? new THREE.Vector3(Math.sign(v.x), 0, 0) : new THREE.Vector3(0, 0, Math.sign(v.z));
+    }
+    const ax = Math.abs(dir.x) > 0.5 ? 'x' : Math.abs(dir.z) > 0.5 ? 'z' : 'y';
+    const depth = gb.max[ax] - gb.min[ax];
+    const front = free.reduce((a, p) => (p.center.dot(dir) > a.center.dot(dir) ? p : a));
+    openers.push({ kind: 'drawer', dir, slide: Math.max(150, depth * 0.75), facade: front, parts: free, door });
+    free.forEach((p) => used.add(p));
+  }
   limitDoors(openers, parts);
   return openers;
 }
@@ -578,7 +616,7 @@ export async function loadGltfModel(buffer, title) {
   if (parts.length === 0) throw new Error('У файлі моделі немає жодної деталі.');
 
   // Групи: блок верхнього рівня з БАЗИСу («Шафа», «МН - 1 Фасад L», «Стіна»…), до якого належить деталь
-  const isContainer = (n) => !n || /^(node|model|модель|заміри)$/i.test(splitName(n.name).title) || n.isScene;
+  const isContainer = (n) => !n || /^(node|model|модель|заміри|замір)$/i.test(splitName(n.name).title.trim()) || n.isScene;
   const groups = new Map();
   for (const part of parts) {
     let g = part.node;
@@ -1023,12 +1061,22 @@ export async function loadGltfModel(buffer, title) {
   // ---- Матеріали моделі: заміна для фасадів, корпусу, стільниці (лише ті матеріали, що є в моделі) ----
   const matName = (m) => splitName(m?.name || '').title;
   const slotOverride = new Map();
+  // «Фасад» усередині шафи (за іншим фасадом-дверима, наприклад передня стінка внутрішньої висувної) — не фасад для матеріалів
+  const innerFacade = (f) => openers.some((op) => {
+    const g = op.facade;
+    if (g === f || op.kind !== 'door' || g.key !== 'facade') return false;
+    const ox = Math.min(f.box.max.x, g.box.max.x) - Math.max(f.box.min.x, g.box.min.x);
+    const oy = Math.min(f.box.max.y, g.box.max.y) - Math.max(f.box.min.y, g.box.min.y);
+    const oz = Math.min(f.box.max.z, g.box.max.z) - Math.max(f.box.min.z, g.box.min.z);
+    const inPlane = Math.abs(op.dir.x) > 0.5 ? oy > 0 && oz > 0 : oy > 0 && ox > 0;
+    return inPlane && f.center.clone().sub(g.center).dot(op.dir) < -15; // стоїть позаду цих дверей
+  });
   for (const part of parts) {
     if (part.key === 'room' || !part.board) { part.slot = null; continue; }
     const names = part.meshes.map((r) => matName(r.original)).join(' ');
     // Задня стінка — лише ХДФ/ДВП або тонка (до 6 мм) «ЗС»; ДСП-задня 18 мм — це корпус
     const thin = Math.min(part.size.x, part.size.y, part.size.z) <= 6;
-    part.slot = part.key === 'facade' ? 'facade' : /хдф|двп/i.test(names) || (thin && /^(зс|задня)/i.test(part.name.title)) ? 'back' : /стільниц|столешн/i.test(names) ? 'top' : 'corpus';
+    part.slot = part.key === 'facade' && !innerFacade(part) ? 'facade' : /хдф|двп/i.test(names) || (thin && /^(зс|задня)/i.test(part.name.title)) ? 'back' : /стільниц|столешн/i.test(names) ? 'top' : 'corpus';
   }
   // Декор фасадів на корпусі (цоколь, торцева боковина в дубі як фасади) — у групу «Фасади»:
   // матеріал, якого на фасадах більше, ніж на корпусі, вважаємо фасадним
@@ -1240,7 +1288,13 @@ export async function loadGltfModel(buffer, title) {
     /** Двері чи шухляда, до якої належить деталь (фасад, ручка, бік ящика), або null. */
     openerOf(part) { return openers.find((op) => op.parts.includes(part)) || null; },
     /** Відкрити/закрити одну: повертає true, якщо після натискання вона відкривається. */
-    toggleOpener(op) { op.target = op.target ? 0 : 1; return op.target === 1; },
+    toggleOpener(op) {
+      op.target = op.target ? 0 : 1;
+      // Внутрішня шухляда за дверима: відкриваємо й двері; зачиняючи двері — спершу засуваємо її
+      if (op.target === 1 && op.door) op.door.target = 1;
+      if (op.target === 0 && op.kind === 'door') for (const o of openers) if (o.door === op) o.target = 0;
+      return op.target === 1;
+    },
     get anyOpen() { return openers.some((op) => op.target === 1); },
     /** Усі двері й шухляди (для демо «по черзі»). */
     get openerList() { return openers; },
