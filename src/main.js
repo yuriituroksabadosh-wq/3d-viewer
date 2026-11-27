@@ -5,9 +5,9 @@ import { createPanel, createInfoBox, createLabels, toast } from './ui.js';
 import { createViewCube } from './viewcube.js';
 import { initTelegram, startParam } from './telegram.js';
 import { ICONS } from './icons.js';
-import { createMenu, showPartsList, createRuler, showHelp, openSheet } from './extras.js';
+import { createMenu, showModulesList, createRuler, showHelp, openSheet } from './extras.js';
 import { prepareKp } from './kp.js';
-import { createDims, boxDims, overallDims } from './dims.js';
+import { createDims, boxDims } from './dims.js';
 import { MANAGER_TELEGRAM } from './contact.js';
 import { notify } from './notify.js';
 import { loadDrill, matchPanel, showDrill, onlyProduction } from './drill.js';
@@ -183,6 +183,16 @@ async function main() {
   // Модель могли щойно надіслати, а сайт ще оновлюється (~1 хв): не показуємо помилку одразу,
   // а чекаємо до 3 хв і пробуємо знову
   let model;
+  // Клієнт відмовився від проєкту — на цьому пристрої доступу більше немає
+  const closedKey = `m3-closed-${name}`;
+  let closedHere = false;
+  try { closedHere = !!localStorage.getItem(closedKey); } catch { /* без сховища */ }
+  if (closedHere && !SHOT) {
+    $('loader').classList.add('done');
+    showError(`Ви відмовилися від цього проєкту, тож доступ до 3D-моделі закрито. Якщо передумали — напишіть менеджеру @${MANAGER_TELEGRAM}.`);
+    $('title').textContent = 'Доступ закрито';
+    return;
+  }
   for (let attempt = 0; ; attempt++) {
     try {
       model = await loadModel(name, onProgress);
@@ -238,7 +248,10 @@ async function main() {
       if (best) setTimeout(() => { model.isolate(best.g); refreshTools(); viewer.focusBox(best.b); }, 1700);
     }
   }
-  if (!SHOT) notify('open', name, $('title').textContent, tg);
+  // Відкриття — менеджеру; якщо цей клієнт уже відмовлявся (з іншого пристрою) — доступ закрито
+  if (!SHOT) notify('open', name, $('title').textContent, tg).then((r) => {
+    if (r && r.closed) { try { localStorage.setItem(closedKey, '1'); } catch { /* немає */ } location.reload(); }
+  });
 
   // ---- Вибір деталі або цілого блоку ----
   let blockMode = false;
@@ -255,7 +268,7 @@ async function main() {
       ? Promise.resolve((() => { try { const d = JSON.parse(sessionStorage.getItem('drilltest')); return Object.assign(d.panels, { spec: d.spec || [], info: d.info || {} }); } catch { return null; } })())
       : null;
     (devDrill || loadDrill(name, tg)).then((p) => {
-      drillPanels = onlyProduction(p); // без стін, підлоги, розеток і техніки — лише панелі й фурнітура
+      drillPanels = onlyProduction(p, model); // без стін, підлоги, розеток і техніки — лише панелі й фурнітура
       // Отвори присадки в 3D — у рентгені та при вибраній деталі (менеджеру)
       if (p) drillHoles = createDrillHoles(model, drillPanels);
       if (p) refreshInfo();
@@ -312,7 +325,8 @@ async function main() {
   function refreshDims() {
     if (!dims) return;
     if (!dimsOn) { dims.show(null); return; }
-    dims.show(current ? boxDims(model.boxOf(selectedParts())) : overallDims(model.blocks, model.bounds));
+    // Розміри — лише вибраного блоку (шару): без блоку загальні розміри всієї моделі лише заважають
+    dims.show(current && blockMode ? boxDims(model.boxOf(selectedParts())) : null);
   }
 
   function showAll() {
@@ -550,7 +564,7 @@ async function main() {
       if (dims) {
         dimsOn = on;
         refreshDims();
-        if (on) toast($('toast'), 'Натисніть на деталь — покаже її розміри; на порожнє місце — загальні');
+        if (on && !(current && blockMode)) toast($('toast'), 'Розміри показуються для блоку: натисніть «Блок» і оберіть модуль');
         return;
       }
       boundsBox.visible = on;
@@ -746,6 +760,9 @@ async function main() {
         // «Дорого» — бот напише клієнту пропозицію підібрати дешевший варіант (потрібен дозвіл писати)
         if (reason === 'Дорого') await askWrite();
         const res = await notify('decline', name, $('title').textContent, tg, reason);
+        // Після відмови доступ до моделі закривається (на цьому пристрої — одразу, в Telegram — і з інших)
+        const closeAccess = () => { try { localStorage.setItem(closedKey, '1'); } catch { /* немає */ } };
+        if (res && res.ok) closeAccess();
         body.replaceChildren(msg);
         if (res && res.client === 'sent') {
           msg.innerHTML = 'Розуміємо! Ми можемо підібрати <b>дешевші матеріали чи фурнітуру</b> — вигляд майже не зміниться.<br><br>У чаті з ботом М3 вже є повідомлення з кнопкою «Написати менеджеру».';
@@ -759,7 +776,7 @@ async function main() {
           : reason === 'Дорого'
             ? `Розуміємо! Ми можемо підібрати дешевші матеріали чи фурнітуру — вигляд майже не зміниться. Напишіть менеджеру @${MANAGER_TELEGRAM}, і ми порахуємо варіант.`
             : 'Дякуємо, що переглянули проєкт! Якщо передумаєте — ми на зв\'язку.';
-        body.append(sheetBtn('Закрити', () => close(), true));
+        body.append(sheetBtn('Закрити', () => { close(); if (res && res.ok) location.reload(); }, true));
       };
       for (const r of ['Дорого', 'Обрали іншого виконавця', 'Повернемось пізніше']) {
         const b = sheetBtn(r, () => send(r));
@@ -787,12 +804,17 @@ async function main() {
   const menuItems = () => [
     { label: 'В центр', icon: '⌖', onClick: () => viewer.resetView() },
     isGlbModel && {
-      label: 'Список деталей',
+      label: 'Модулі',
       icon: '☰',
-      onClick: () => showPartsList(model.parts, (p) => model.describe(p), (part) => {
+      // Лише модулі (блоки): тап — увімкнути вибір блоком, виділити модуль і наблизити
+      onClick: () => showModulesList(model.parts, (g) => {
+        const part = g.parts.find((p) => p.board) || g.parts[0];
+        if (!part) return;
         if (!isVisiblePart(part)) model.showAll();
+        blockMode = true;
+        layerMode = false;
         selectPart(part);
-        viewer.focusBox(model.boxOf(selectedParts()));
+        viewer.focusBox(model.boxOf(g.parts));
       }),
     },
     drillPanels && { label: 'Виробництво', icon: '🛠', onClick: () => showProduction(drillPanels, { viewer, model }) },

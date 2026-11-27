@@ -47,15 +47,77 @@ export async function loadDrill(name, tg) {
  */
 const ROOM_BLOCK = /^(замір|заміри|стіна|стены|стена)$/i;
 const NOT_OURS = /розетк|вимикач|вимикач|выключат|плита|варильн|мийк|мойк|раковин|холодильн|посудом|посудамой|духов|витяжк|вытяжк|стиралк|пральн|bosch|siemens|electrolux|samsung|whirlpool|змішувач|смесит|кран|каналізац|виводи|бойлер|телевіз|телевиз/i;
-export function onlyProduction(panels) {
+export function onlyProduction(panels, model) {
   if (!Array.isArray(panels)) return panels;
   const room = (path) => (path || []).some((x) => ROOM_BLOCK.test(String(x).trim()));
   // Стільниця лишається, навіть якщо лежить у «Замірі»; «Потолок» шафи — це кришка корпусу, не стеля
   const top = (p) => /стільниц|столешн/i.test(`${p.name} ${p.mat} ${(p.path || []).join(' ')}`);
-  const out = panels.filter((p) => top(p) || (!room(p.path) && !/^(f|l|r|підлога)$/i.test(String(p.name || '').trim())));
-  out.spec = (panels.spec || []).filter((s) => !room(s.path) && !NOT_OURS.test(s.name || '') && !(s.path || []).some((x) => NOT_OURS.test(String(x))));
+  const apron = (p) => /фартух|скінал|скинал/i.test(`${p.name} ${p.mat}`);
+  const kept = panels.filter((p) => top(p) || (!room(p.path) && !apron(p) && !/^(f|l|r|підлога)$/i.test(String(p.name || '').trim())));
+  // Шар БАЗИСу (up / down) — не блок: його блоки (МВ_…) стають блоками верхнього рівня.
+  // Шар: ≥2 дочірні блоки по ≥3 плити, разом ≥80% плит шару
+  const clean = (path) => (path || []).filter((x) => x && x !== 'Модель');
+  const layers = new Set();
+  const byTop = new Map();
+  for (const p of kept) {
+    const path = clean(p.path);
+    if (!path.length) continue;
+    if (!byTop.has(path[0])) byTop.set(path[0], { n: 0, kids: new Map() });
+    const t = byTop.get(path[0]);
+    t.n++;
+    if (path.length > 1) t.kids.set(path[1], (t.kids.get(path[1]) || 0) + 1);
+  }
+  for (const [name, t] of byTop) {
+    const big = [...t.kids.values()].filter((n) => n >= 3);
+    if (big.length >= 2 && big.reduce((a, b) => a + b, 0) >= t.n * 0.8) layers.add(name);
+  }
+  const unlayer = (o) => {
+    const path = clean(o.path);
+    return path.length > 1 && layers.has(path[0]) ? { ...o, path: path.slice(1) } : o;
+  };
+  const out = kept.map(unlayer);
+  out.spec = (panels.spec || []).filter((s) => !room(s.path) && !NOT_OURS.test(s.name || '') && !(s.path || []).some((x) => NOT_OURS.test(String(x)))).map(unlayer);
   out.info = panels.info;
+  if (model) splitSameNames(out, model, clean);
   return out;
+}
+
+/**
+ * У БАЗИСі кілька шаф можуть мати однакову назву («МВ_»). У 3D-моделі це різні вузли — за ними й розводимо:
+ * «МВ_ · 1», «МВ_ · 2»… зліва направо. Фурнітура — за точкою кріплення (s.p), якщо експорт її записав.
+ */
+function splitSameNames(list, model, clean) {
+  const near = (a, b) => Math.abs(a - b) < 2;
+  const boards = model.parts.filter((q) => q.board && q.group);
+  const partOf = (g) => boards.find((q) => near(q.box.min.x, g[0]) && near(q.box.min.y, g[1]) && near(q.box.min.z, g[2])
+    && near(q.box.max.x, g[3]) && near(q.box.max.y, g[4]) && near(q.box.max.z, g[5]));
+  const byName = new Map(); // назва блоку → Map(група моделі → плити)
+  for (const p of list) {
+    const path = clean(p.path);
+    if (!path.length || !Array.isArray(p.g)) continue;
+    const part = partOf(p.g);
+    if (!part) continue;
+    if (!byName.has(path[0])) byName.set(path[0], new Map());
+    const m = byName.get(path[0]);
+    if (!m.has(part.group)) m.set(part.group, []);
+    m.get(part.group).push(p);
+  }
+  for (const [name, m] of byName) {
+    if (m.size < 2) continue;
+    const blocks = [...m].map(([g, ps]) => ({ ps, box: model.boxOf(g.parts) })).sort((a, b) => a.box.min.x - b.box.min.x || a.box.min.z - b.box.min.z);
+    blocks.forEach((b, i) => {
+      const label = `${name} · ${i + 1}`;
+      for (const p of b.ps) p.path = [label, ...clean(p.path).slice(1)];
+      b.label = label;
+    });
+    // Фурнітура: за точкою кріплення в габариті шафи (+5 мм)
+    for (const s of list.spec) {
+      const path = clean(s.path);
+      if (path[0] !== name || !Array.isArray(s.p)) continue;
+      const hit = blocks.find((b) => b.box.clone().expandByScalar(5).containsPoint({ x: s.p[0], y: s.p[1], z: s.p[2] }));
+      if (hit) s.path = [hit.label, ...path.slice(1)];
+    }
+  }
 }
 
 /** Знайти деталь присадки для деталі моделі — за габаритом у глобальних координатах (±1,5 мм). */

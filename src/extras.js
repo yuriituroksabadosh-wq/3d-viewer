@@ -13,6 +13,38 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+// ---------- Список модулів ----------
+/**
+ * Лише модулі (блоки з плитами): без кількостей, фурнітури, стін і техніки. Однакові назви — з номером
+ * зліва направо. onPick(group) — показати модуль.
+ */
+export function showModulesList(parts, onPick) {
+  const groups = new Map();
+  for (const p of parts) {
+    if (p.key === 'room' || !p.group) continue;
+    if (!groups.has(p.group)) groups.set(p.group, { g: p.group, boards: 0, x: 0, n: 0 });
+    const e = groups.get(p.group);
+    e.n++;
+    e.x += p.center?.x || 0;
+    if (p.board) e.boards++;
+  }
+  const mods = [...groups.values()].filter((e) => e.boards >= 2).map((e) => ({ ...e, x: e.x / e.n }));
+  // Однакові назви (МН, МН…) — «МН · 1», «МН · 2» зліва направо
+  const byName = new Map();
+  for (const m of mods) { const k = m.g.name.trim(); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(m); }
+  for (const list of byName.values()) {
+    list.sort((a, b) => a.x - b.x);
+    list.forEach((m, i) => { m.label = list.length > 1 ? `${m.g.name.trim()} · ${i + 1}` : m.g.name.trim(); });
+  }
+  mods.sort((a, b) => a.label.localeCompare(b.label, 'uk', { numeric: true }));
+  let close = null;
+  const list = h('div', { class: 'parts-list' }, ...mods.map((m) => h('button', {
+    class: 'parts-group', type: 'button',
+    onclick: () => { if (close) close(); onPick(m.g); },
+  }, h('span', { class: 'parts-gname' }, m.label))));
+  close = openSheet('Модулі', h('div', {}, list));
+}
+
 // ---------- Аркуш (модальне вікно знизу на телефоні, по центру на ПК) ----------
 export function openSheet(title, body) {
   const close = () => wrap.remove();

@@ -36,6 +36,7 @@ export function showSheetsView({ viewer, model, panels, start = 'all' }) {
   const cache = new Map(); // вибір → canvas-и аркушів
   let current = start;
   let busy = false;
+  const urls = [];
 
   const wrap = el('div', 'sv');
   const bar = el('div', 'sv-bar');
@@ -82,7 +83,9 @@ export function showSheetsView({ viewer, model, panels, start = 'all' }) {
       const box = el('div', 'sv-page');
       const img = new Image();
       img.alt = `Аркуш ${i + 1}`;
-      img.src = c.toDataURL('image/jpeg', 0.85);
+      const url = URL.createObjectURL(c.blob); // аркуш уже стиснутий у JPEG
+      urls.push(url);
+      img.src = url;
       img.addEventListener('click', () => box.classList.toggle('zoom'));
       box.append(img);
       pages.append(box);
@@ -90,7 +93,7 @@ export function showSheetsView({ viewer, model, panels, start = 'all' }) {
   };
 
   pick.addEventListener('change', () => { current = pick.value; render(); });
-  close.addEventListener('click', () => wrap.remove());
+  close.addEventListener('click', () => { urls.forEach((u) => URL.revokeObjectURL(u)); wrap.remove(); });
   pdfBtn.addEventListener('click', async () => {
     const sheets = cache.get(current);
     if (busy || !sheets) return;

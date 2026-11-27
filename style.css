@@ -531,7 +531,7 @@ body.shot #stage { position: fixed; inset: 0; min-height: 0; }
 .order-bar { position: absolute; left: 12px; bottom: 6px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .valid-chip { padding: 3px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.85); color: #6b4f24; font-size: 12px; font-weight: 600; }
 .valid-chip[hidden], .decline-link[hidden] { display: none; }
-.decline-link { border: 0; background: none; padding: 2px 8px; color: #8a8f96; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.decline-link { border: 1px solid rgba(111,104,92,.35); background: rgba(255,255,255,.85); border-radius: 14px; padding: 5px 12px; color: #5f584d; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 body.shot .order-bar { display: none !important; }
 .order-btn {
   display: inline-flex; align-items: center; gap: 7px;

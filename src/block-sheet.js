@@ -80,6 +80,17 @@ function hardwareRows(spec, block) {
 }
 
 // ---------------- Види з 3D-моделі ----------------
+// Один рендерер на всі аркуші: телефон тримає лише ~8–16 WebGL-контекстів, і новий на кожен блок валив сторінку
+let sharedRenderer = null;
+function sheetRenderer(viewer) {
+  if (!sharedRenderer) sharedRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const r = sharedRenderer;
+  r.setPixelRatio(1);
+  r.toneMapping = viewer.renderer.toneMapping;
+  r.toneMappingExposure = viewer.renderer.toneMappingExposure;
+  r.outputColorSpace = viewer.renderer.outputColorSpace;
+  return r;
+}
 // Блок з БАЗИСу (МН_1) ↔ група 3D-моделі — за деталями (габарит плит), бо в 3D назви блоків бувають без номерів («МН»)
 let mapCache = null;
 function blockGroups(model, panels) {
@@ -275,11 +286,7 @@ function renderThumbs(viewer, model, list, size = 200) {
   const floor = scene.children.find((o) => o.isMesh && o.geometry?.type === 'PlaneGeometry');
   const savedFloor = floor?.visible;
   const savedMode = model.viewMode;
-  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  r.setPixelRatio(1);
-  r.toneMapping = viewer.renderer.toneMapping;
-  r.toneMappingExposure = viewer.renderer.toneMappingExposure;
-  r.outputColorSpace = viewer.renderer.outputColorSpace;
+  const r = sheetRenderer(viewer);
   try {
     model.setFocus(null);
     model.select([]);
@@ -300,7 +307,6 @@ function renderThumbs(viewer, model, list, size = 200) {
       out.set(key, cropContent(c, [])[0]);
     }
   } finally {
-    r.dispose();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
@@ -325,11 +331,7 @@ function renderViews(viewer, model, panels, name, sz) {
   const savedOps = ops.map((o) => [o.now, o.target]);
   const doorParts = new Set(ops.filter((o) => o.kind === 'door').flatMap((o) => o.parts));
 
-  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  r.setPixelRatio(1);
-  r.toneMapping = viewer.renderer.toneMapping;
-  r.toneMappingExposure = viewer.renderer.toneMappingExposure;
-  r.outputColorSpace = viewer.renderer.outputColorSpace;
+  const r = sheetRenderer(viewer);
   const out = {};
   try {
     model.setFocus(null);
@@ -449,7 +451,6 @@ function renderViews(viewer, model, panels, name, sz) {
       }
     }
   } finally {
-    r.dispose();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
@@ -750,11 +751,7 @@ function titlePage(viewer, model, names, info, panels) {
   const savedMode = model.viewMode;
   const ops = model.openerList || [];
   const savedOps = ops.map((o) => [o.now, o.target]);
-  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  r.setPixelRatio(1);
-  r.toneMapping = viewer.renderer.toneMapping;
-  r.toneMappingExposure = viewer.renderer.toneMappingExposure;
-  r.outputColorSpace = viewer.renderer.outputColorSpace;
+  const r = sheetRenderer(viewer);
   let img, marks, frameBox = [0, 0, RW, RH], dimsTxt = '';
   try {
     model.setFocus(null);
@@ -802,7 +799,6 @@ function titlePage(viewer, model, names, info, panels) {
     img.getContext('2d').drawImage(r.domElement, 0, 0);
     marks = idMarks(r, scene, cam, RW, RH, recs, (p) => { const b = blockGroups(model, panels).byGroup.get(p.group); return b && blockSet.has(b) ? b : null; }, true);
   } finally {
-    r.dispose();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
@@ -1025,6 +1021,18 @@ function generalPages(panels, names, info, assets) {
 }
 
 // ---------------- PDF з JPEG-сторінок ----------------
+const toJpeg = (c) => new Promise((res) => c.toBlob(res, 'image/jpeg', 0.88));
+/** Аркуші (canvas) → JPEG у пам'яті, canvas звільняється. */
+async function packPages(canvases) {
+  const out = [];
+  for (const c of canvases) {
+    out.push({ blob: await toJpeg(c), w: c.width, h: c.height });
+    c.width = c.height = 0;
+  }
+  return out;
+}
+
+/** PDF з аркушів: canvas або вже стиснуті { blob, w, h }. */
 export async function pdfFromCanvases(canvases) {
   const enc = new TextEncoder();
   const parts = [];
@@ -1039,8 +1047,9 @@ export async function pdfFromCanvases(canvases) {
   const kids = canvases.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
   obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
   for (let i = 0; i < n; i++) {
-    const c = canvases[i];
-    const jpg = new Uint8Array(await (await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9))).arrayBuffer());
+    const it = canvases[i];
+    const c = it.blob ? { width: it.w, height: it.h } : it;
+    const jpg = new Uint8Array(await (it.blob || await toJpeg(it)).arrayBuffer());
     const pw = (c.width / DPI * 72).toFixed(2), ph = (c.height / DPI * 72).toFixed(2);
     const pid = 3 + i * 3, cid = pid + 1, iid = pid + 2;
     obj(pid, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`);
@@ -1058,8 +1067,14 @@ export async function pdfFromCanvases(canvases) {
 
 /** Блоки, для яких можна зробити аркуш: є в моделі й мають плити. */
 export function sheetBlocks(model, panels) {
-  const withPanels = new Set(panels.filter((p) => p.t > 0 && p.t <= 60).map(blockOfPanel));
-  return [...blockGroups(model, panels).byName.keys()].filter((n) => withPanels.has(n))
+  // Креслення — лише блоки з панелями (≥2), без приміщення («Замір»), стільниці й деталей поза блоком
+  const cnt = new Map();
+  for (const p of panels) {
+    if (!(p.t > 0 && p.t <= 60) || /стільниц|столешн/i.test(`${p.name} ${p.mat}`)) continue;
+    const b = blockOfPanel(p);
+    cnt.set(b, (cnt.get(b) || 0) + 1);
+  }
+  return [...blockGroups(model, panels).byName.keys()].filter((n) => n && (cnt.get(n) || 0) >= 2 && !/^(замір|заміри|стіна)$/i.test(n.trim()))
     .sort((a, b) => a.localeCompare(b, 'uk', { numeric: true }));
 }
 
@@ -1208,8 +1223,8 @@ export async function makeSheets({ viewer, model, panels, names, onStep, general
   const base = slug ? `${location.origin}${location.pathname}?model=${encodeURIComponent(slug)}` : null;
   const docs = [];
   if (general) {
-    docs.push({ name: TITLE, pages: [titlePage(viewer, model, names, info, panels)], url: base });
-    docs.push({ name: GENERAL, pages: generalPages(panels, names, info, assets), url: base });
+    docs.push({ name: TITLE, pages: await packPages([titlePage(viewer, model, names, info, panels)]), url: base });
+    docs.push({ name: GENERAL, pages: await packPages(generalPages(panels, names, info, assets)), url: base });
   }
   const list = names.flatMap((n) => { const subs = subBlocksOf(panels, n); return [{ name: n, subs }, ...subs.map((s) => ({ name: s, subs: [] }))]; });
   const [LW, LH] = [A4[1], A4[0]];
@@ -1236,15 +1251,23 @@ export async function makeSheets({ viewer, model, panels, names, onStep, general
     pages.push(...await detailPages(detailList(panels, name, subs)));
     const boards = bp.filter((p) => p.board);
     const bc = model.boxOf(boards.length ? boards : bp).getCenter(new THREE.Vector3());
-    docs.push({ name, pages, url: base ? `${base}&at=${[bc.x, bc.y, bc.z].map(Math.round).join(',')}` : null });
+    docs.push({ name, pages: await packPages(pages), url: base ? `${base}&at=${[bc.x, bc.y, bc.z].map(Math.round).join(',')}` : null });
   }
   const all = docs.flatMap((d) => d.pages);
-  // Штамп — після того, як відомо, скільки аркушів
+  // Штамп — після того, як відомо, скільки аркушів: по одній сторінці (розпакувати → штамп → знову JPEG)
   let k = 0;
-  for (const d of docs) for (const c of d.pages) {
+  const work = document.createElement('canvas');
+  for (const d of docs) for (const pg of d.pages) {
     k++;
-    stamp(c.getContext('2d'), c.width, c.height, 40, logo, info, d.name, k, all.length, d.url);
+    const bmp = await createImageBitmap(pg.blob);
+    work.width = pg.w; work.height = pg.h;
+    const ctx = work.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close?.();
+    stamp(ctx, pg.w, pg.h, 40, logo, info, d.name, k, all.length, d.url);
+    pg.blob = await toJpeg(work);
   }
+  work.width = work.height = 0;
   if (import.meta.env.DEV) window.__sheets = all; // лише для перевірки локально
   return all;
 }

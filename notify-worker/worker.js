@@ -234,6 +234,10 @@ async function onEvent(request, env) {
   // Свої відкриття (менеджер дивиться сам) — не повідомляємо і не рахуємо
   if (u && String(u.id) === String(env.CHAT_ID)) { log('own'); return ok('own'); }
 
+  // Клієнт уже відмовився від цього проєкту — доступу більше немає (сторінка покаже «Доступ закрито»)
+  const closedKey = tgUser && env.M3 ? `closed:${model}:${tgUser.id}` : '';
+  if (closedKey && data.event === 'open' && await env.M3.get(closedKey)) { log('closed'); return json({ ok: true, closed: true }, cors(origin)); }
+
   // Повтори того самого (оновив сторінку) — не частіше разу на 2 хв від одного клієнта.
   // Ключ — Telegram-користувач, а не IP: інакше вся сім'я на одному Wi-Fi «зливається» в одного.
   const who = (u && u.id) || request.headers.get('CF-Connecting-IP') || '';
@@ -279,6 +283,10 @@ async function onEvent(request, env) {
     toClient = r.ok ? 'sent' : `fail: ${r.description || ''}`;
     if (r.ok) await rememberMsg(env, model, uid, r.result.message_id);
   }
+
+  // Відмова: цьому клієнтові доступ до моделі закривається (повторна публікація замовлення його не відкриває —
+  // це окремий запис на клієнта; щоб повернути доступ, видаліть ключ closed:<модель>:<id> у KV)
+  if (data.event === 'decline' && closedKey) await env.M3.put(closedKey, new Date().toISOString());
 
   log(`${res.ok ? 'sent' : `fail: ${res.description || ''}`}${toClient ? ` / client: ${toClient}` : ''}`);
   return json({ ok: !!res.ok, client: toClient }, cors(origin));
