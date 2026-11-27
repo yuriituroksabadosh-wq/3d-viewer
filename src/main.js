@@ -433,10 +433,9 @@ async function main() {
 
     tool('scan', 'Сканувати QR-код деталі', ICONS.scan, () => scanPart(), 'Сканувати');
     tool('block', 'Вибір цілим блоком', ICONS.block, () => {
-      // По колу: деталь → блок → шар (якщо в моделі є шари з блоками) → деталь
-      if (!blockMode) { blockMode = true; layerMode = false; }
-      else if (!layerMode && model.hasLayers) layerMode = true;
-      else { blockMode = false; layerMode = false; }
+      // Деталь ↔ блок (шари не вибираються — лише блоки)
+      blockMode = !blockMode;
+      layerMode = false;
       if (current) selectPart(current); else refreshTools();
       toast($('toast'), !blockMode ? 'Вибір окремої деталі' : layerMode ? 'Вибір шаром: натисніть на будь-яку деталь шару' : 'Вибір блоком: натисніть на будь-яку деталь блоку');
     }, 'Блок');

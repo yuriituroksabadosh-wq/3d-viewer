@@ -80,6 +80,14 @@ function hardwareRows(spec, block) {
 }
 
 // ---------------- Види з 3D-моделі ----------------
+// На час рендерів аркушів — лише модель: розміри, лінійка, рамка габариту, 3D-отвори присадки ховаємо
+function hideOverlays(viewer, model) {
+  const hidden = [];
+  for (const o of viewer.scene.children) if (o !== model.group && !o.isLight && o.visible) { o.visible = false; hidden.push(o); }
+  model.group.traverse((o) => { if (o.name === 'drill-holes' && o.visible) { o.visible = false; hidden.push(o); } });
+  return () => { for (const o of hidden) o.visible = true; };
+}
+
 // Один рендерер на всі аркуші: телефон тримає лише ~8–16 WebGL-контекстів, і новий на кожен блок валив сторінку
 let sharedRenderer = null;
 function sheetRenderer(viewer) {
@@ -287,6 +295,7 @@ function renderThumbs(viewer, model, list, size = 200) {
   const savedFloor = floor?.visible;
   const savedMode = model.viewMode;
   const r = sheetRenderer(viewer);
+  const restoreOverlays = hideOverlays(viewer, model);
   try {
     model.setFocus(null);
     model.select([]);
@@ -307,6 +316,7 @@ function renderThumbs(viewer, model, list, size = 200) {
       out.set(key, cropContent(c, [])[0]);
     }
   } finally {
+    restoreOverlays();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
@@ -332,6 +342,7 @@ function renderViews(viewer, model, panels, name, sz) {
   const doorParts = new Set(ops.filter((o) => o.kind === 'door').flatMap((o) => o.parts));
 
   const r = sheetRenderer(viewer);
+  const restoreOverlays = hideOverlays(viewer, model);
   const out = {};
   try {
     model.setFocus(null);
@@ -451,6 +462,7 @@ function renderViews(viewer, model, panels, name, sz) {
       }
     }
   } finally {
+    restoreOverlays();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
@@ -752,6 +764,7 @@ function titlePage(viewer, model, names, info, panels) {
   const ops = model.openerList || [];
   const savedOps = ops.map((o) => [o.now, o.target]);
   const r = sheetRenderer(viewer);
+  const restoreOverlays = hideOverlays(viewer, model);
   let img, marks, frameBox = [0, 0, RW, RH], dimsTxt = '';
   try {
     model.setFocus(null);
@@ -799,6 +812,7 @@ function titlePage(viewer, model, names, info, panels) {
     img.getContext('2d').drawImage(r.domElement, 0, 0);
     marks = idMarks(r, scene, cam, RW, RH, recs, (p) => { const b = blockGroups(model, panels).byGroup.get(p.group); return b && blockSet.has(b) ? b : null; }, true);
   } finally {
+    restoreOverlays();
     model.setViewMode(savedMode);
     recs.forEach(([m], i) => { m.visible = savedVis[i]; });
     scene.background = savedBg;
