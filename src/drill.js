@@ -279,13 +279,16 @@ function drawing(panel, groups, isOn, mode) {
   const gap = fs * 1.08; // мінімальна відстань між сусідніми цифрами
   const lead = fs * 0.9; // висота виноски від розмірної лінії до цифри
   // Підписи [місце на розмірній лінії, значення]: «від бази» — самі отвори, ланцюжком — середини відрізків
-  const labelsOf = (stops) => (mode === 'chain'
+  // «Від бази»: деталь до 1 м — від ближчого краю (до середини від 0, далі від протилежного),
+  // довша — від одного краю
+  const SHORT = 1000;
+  const labelsOf = (stops, len) => (mode === 'chain'
     ? stops.slice(1).map((s, i) => [(s + stops[i]) / 2, s - stops[i]]).filter(([, v]) => v >= 0.05)
-    : stops.slice(1).map((s) => [s, s]));
-  const xStops = mode === 'chain' ? [0, ...xs, W] : [0, ...xs];
-  const yStops = mode === 'chain' ? [0, ...ys, Lh] : [0, ...ys];
-  const xLabels = xs.length ? labelsOf(xStops) : [];
-  const yLabels = ys.length ? labelsOf(yStops) : [];
+    : stops.slice(1).filter((s) => len > SHORT || s < len - 0.05).map((s) => [s, len <= SHORT && s > len / 2 ? len - s : s]));
+  const xStops = mode === 'chain' || W <= SHORT ? [0, ...xs, W] : [0, ...xs];
+  const yStops = mode === 'chain' || Lh <= SHORT ? [0, ...ys, Lh] : [0, ...ys];
+  const xLabels = xs.length ? labelsOf(xStops, W) : [];
+  const yLabels = ys.length ? labelsOf(yStops, Lh) : [];
   const xPos = spread(xLabels.map((l) => l[0]), gap);
   const yPos = spread(yLabels.map((l) => l[0]), gap);
   const longX = Math.max(fs, ...xLabels.map((l) => txt(l[1]))), longY = Math.max(fs, ...yLabels.map((l) => txt(l[1])));
@@ -407,6 +410,10 @@ function drawing(panel, groups, isOn, mode) {
   // База
   g.append(el('circle', { cx: 0, cy: Lh, r: fs * 0.35, fill: '#e0592a' }));
   g.append(el('text', { x: fs * 0.55, y: Lh - fs * 0.45, fill: '#e0592a', 'font-weight': 800 }, '0'));
+  // Друга база (протилежний кут) — деталь до 1 м міряється і від протилежного краю
+  if (mode !== 'chain' && (W <= SHORT || Lh <= SHORT)) {
+    g.append(el('circle', { cx: W <= SHORT ? W : 0, cy: Lh <= SHORT ? 0 : Lh, r: fs * 0.35, fill: '#e0592a' }));
+  }
   return svg;
 }
 

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import qrcode from 'qrcode-generator';
 import logoUrl from './assets/logo-m3.png';
 import { matchPanel, partSvg, edgesOf, cutsOf } from './drill.js';
+import { cutoutPages } from './cutouts.js';
 
 const DPI = 150;
 const A4 = [Math.round(210 / 25.4 * DPI), Math.round(297 / 25.4 * DPI)]; // 1240 × 1754
@@ -1262,7 +1263,10 @@ export async function makeSheets({ viewer, model, panels, names, onStep, general
     views.layout = L;
     const pages = blockPages(views, name, mats, hws, assets);
     if (views.exploded) pages.push(assemblyPage(views));
-    pages.push(...await detailPages(detailList(panels, name, subs)));
+    const dl = detailList(panels, name, subs);
+    pages.push(...await detailPages(dl));
+    // Вирізи (П, Г, дуги, кола) — окремі аркуші зі збільшеними вузлами
+    pages.push(...cutoutPages(dl, { W: LW, H: LH, M: 40, stampTop: LH - 40 - STAMP_H - 12, newPage: newPageFn([], LW, LH, 40), FONT, INK, fmt, fit, DPI }));
     const boards = bp.filter((p) => p.board);
     const bc = model.boxOf(boards.length ? boards : bp).getCenter(new THREE.Vector3());
     docs.push({ name, pages: await packPages(pages), url: base ? `${base}&at=${[bc.x, bc.y, bc.z].map(Math.round).join(',')}` : null });
