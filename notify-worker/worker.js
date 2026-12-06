@@ -39,14 +39,16 @@ const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.h
 const WARDROBE_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/wardrobe.html';
 // Щоразу нова адреса: Telegram на iPhone тримає стару сторінку в кеші й не бачить оновлень
 const wUrl = () => `${WARDROBE_URL}?v=${Date.now().toString(36)}`;
+// Те саме для кухні: унікальна адреса в кожній кнопці, щоб iOS не показував стару сторінку з кешу
+const kUrl = () => `${KITCHEN_URL}?v=${Date.now().toString(36)}`;
 // Постійна клавіатура під полем вводу: прорахунок (відкриває конструктор) і менеджер
 const BTN_CALC = '🧮 Прорахунок кухні';
 const BTN_MANAGER = '✉️ Написати менеджеру';
-const mainKb = { keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
+const mainKb = { keyboard: [[{ text: BTN_CALC }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
 // Те саме меню, але з шафою — лише менеджеру/розробнику (CHAT_ID), поки шафа в тесті
 const BTN_WARDROBE = '🚪 Конструктор шафи (тест)';
-const devKb = () => ({ keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
-const startBtns = { inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: KITCHEN_URL } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
+const devKb = () => ({ keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
+const startBtns = () => ({ inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: kUrl() } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] });
 
 const cors = (origin) => ({
   'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
@@ -227,12 +229,15 @@ async function onUpdate(request, env) {
       }
       return new Response('ok');
     }
-    // Конструктор кухні — і менеджеру (перевірити, як бачить клієнт): постійні кнопки під полем вводу
-    if (/^(\/start|\/kitchen|кухня|конструктор)/i.test(text) || text === BTN_CALC || text === BTN_MANAGER) {
+    // Кнопка кухні в меню внизу — текстова, як у шафи: reply-web_app відкривається без initData (без ціни)
+    if (text === BTN_CALC) { await reply('Тисни — відкриється з ціною:', { reply_markup: kitchenBtn() }); return new Response('ok'); }
+    if (/^\/?(kitchen|кухня|конструктор)$/i.test(text)) { await reply('Конструктор кухні:', { reply_markup: kitchenBtn() }); await reply('Кнопка кухні є й у меню внизу — вона присилає кнопку з ціною.', { reply_markup: devKb() }); return new Response('ok'); }
+    // Менеджеру — те саме меню, що й клієнту (перевірити, як бачить клієнт): постійні кнопки під полем вводу
+    if (/^\/start\b/i.test(text) || text === BTN_MANAGER) {
       await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні» й «Написати менеджеру»; «🚪 Конструктор шафи (тест)» — лише ти.', { reply_markup: devKb() });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня й шафа)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка тестового конструктора шафи (клієнтам не показуємо)', { reply_markup: startBtns });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня й шафа)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка тестового конструктора шафи (клієнтам не показуємо)', { reply_markup: startBtns() });
     return new Response('ok');
   }
 
@@ -246,8 +251,9 @@ async function onUpdate(request, env) {
     await reply('Натисніть кнопку, щоб відкрити чат з менеджером. Або просто напишіть сюди — я передам.', { reply_markup: managerBtn });
     return new Response('ok');
   }
+  // Текстова кнопка меню «Прорахунок кухні» → inline web_app (лише так Mini App отримує initData і показує ціну)
   if (/^(\/kitchen|кухня|конструктор)/i.test(text) || text === BTN_CALC) {
-    await reply('Конструктор кухні: оберіть модулі, фасади й стільницю — ціна рахується одразу.', { reply_markup: startBtns });
+    await reply('Конструктор кухні: оберіть модулі, фасади й стільницю — ціна рахується одразу.', { reply_markup: startBtns() });
     return new Response('ok');
   }
   const f = m.from;
@@ -469,7 +475,7 @@ const kuStatus = (u, s = u) => ({
   phone: u.phone, left: u.tester ? FREE_CALCS : Math.max(0, FREE_CALCS - (s.used || 0)), free: FREE_CALCS, credits: s.credits || 0,
   active: (s.until || 0) > Date.now(), rest: Math.max(0, (s.until || 0) - Date.now()), pending: !!s.pay, price: CALC_PRICE,
 });
-const kitchenBtn = (text = '🧮 Відкрити конструктор') => ({ inline_keyboard: [[{ text, web_app: { url: KITCHEN_URL } }]] });
+const kitchenBtn = (text = '🧮 Відкрити конструктор') => ({ inline_keyboard: [[{ text, web_app: { url: kUrl() } }]] });
 const wardrobeBtn = (text = '🚪 Відкрити конструктор шафи') => ({ inline_keyboard: [[{ text, web_app: { url: wUrl() } }]] });
 const thousandsK = (r) => `${Math.round(r.low / 1000)}–${Math.round(r.high / 1000)} тис. грн`;
 const whoK = (tgUser, phone) => [
