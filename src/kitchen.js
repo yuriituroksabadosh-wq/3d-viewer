@@ -565,9 +565,10 @@ async function pdfPage() {
   await put(topView, 200);
   x.fillStyle = '#f3ece0'; x.fillRect(M, y, W - 2 * M, 84);
   text('Орієнтовно', M + 24, y + 52, 600, 26, '#6b5a43');
-  text(thousands(Q.res), W - M - 24, y + 56, 800, 40, '#2b2620', 'right');
+  const res = shown() ? Q.res : null;
+  text(res ? thousands(res) : 'порахує менеджер', W - M - 24, y + 56, 800, res ? 40 : 30, '#2b2620', 'right');
   y += 120;
-  for (const l of Q.res.lines) {
+  for (const l of res ? res.lines : []) {
     text(l.name, M, y, 400, 24);
     text(`${money(l.sum)} грн`, W - M, y, 700, 24, '#2b2620', 'right');
     y += 38;
@@ -815,6 +816,12 @@ form.onsubmit = async (e) => {
   btn.disabled = true;
   msg.textContent = 'Надсилаємо…';
   msg.className = 'k-msg';
+  // Менеджеру — той самий PDF, що й клієнту (схема, ціна, комплектація)
+  let pdf = '';
+  try {
+    const blob = await pdfFromCanvases([await pdfPage()], 150);
+    pdf = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => ok(''); fr.readAsDataURL(blob); });
+  } catch { pdf = ''; }
   try {
     const res = await fetch(`${NOTIFY_URL}/kitchen`, {
       method: 'POST',
@@ -822,6 +829,7 @@ form.onsubmit = async (e) => {
       body: JSON.stringify({
         initData: inTg ? tg.initData : '',
         photos,
+        pdf,
         name: form.name.value.trim(),
         phone,
         comment: form.comment.value.trim(),

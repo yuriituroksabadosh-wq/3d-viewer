@@ -384,10 +384,25 @@ async function kitchenOrder(request, env) {
   const name = clean(d.name, 60), comment = clean(d.comment, 500), total = clean(d.total, 60);
   const uid = u && /^[0-9]{1,15}$/.test(String(u.id)) ? String(u.id) : '';
   const nick = u && u.username ? `@${clean(u.username, 40)}` : '';
+  // PDF зі схемою й комплектацією (з конструктора) — тоді в тексті лише головне, без списку модулів
+  let pdfBin = null;
+  const pm = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(String(d.pdf || ''));
+  if (pm && pm[1].length < 4_000_000) {
+    try { pdfBin = Uint8Array.from(atob(pm[1]), (c) => c.charCodeAt(0)); } catch { pdfBin = null; }
+    if (pdfBin && new TextDecoder().decode(pdfBin.subarray(0, 5)) !== '%PDF-') pdfBin = null;
+  }
   const body = (who) => ['🧮 ЗАЯВКА з конструктора кухні', `Хто: ${who || 'без імені'}`, phone ? `Телефон: ${phone}${ku && ku.phone && phone === ku.phone ? ' ✅ підтверджено' : ''}` : '',
-    total ? `<b>Орієнтовно: ${total}</b>` : '', '—', ...lines, comment ? `Коментар: ${comment}` : ''].filter(Boolean).join('\n');
+    total ? `<b>Орієнтовно: ${total}</b>` : 'Ціну клієнт не відкривав', ...(pdfBin ? [] : ['—', ...lines]), comment ? `Коментар: ${esc(comment)}` : '',
+    pdfBin ? '📄 Схема, ціна й комплектація — у PDF нижче' : ''].filter(Boolean).join('\n');
   let r = await toManager(env, body([uid ? `<a href="tg://user?id=${uid}">${name || clean(u.first_name, 60) || 'клієнт'}</a>` : name, nick].filter(Boolean).join(' ')));
   if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
+  if (r.ok && pdfBin) {
+    const fd = new FormData();
+    fd.append('chat_id', String(env.CHAT_ID));
+    fd.append('caption', `Заявка: ${name || 'клієнт'}${phone ? ` · ${phone}` : ''}`);
+    fd.append('document', new Blob([pdfBin], { type: 'application/pdf' }), `Заявка кухня ${(name || 'клієнт').replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`);
+    await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd });
+  }
   // Фото / референси (до 3 JPEG, стиснуті на сторінці) — окремими повідомленнями менеджеру
   if (r.ok) {
     const photos = (Array.isArray(d.photos) ? d.photos : []).slice(0, 3);
@@ -405,7 +420,7 @@ async function kitchenOrder(request, env) {
     }
   }
   if (r.ok && uid) {
-    await tgApi(env, 'sendMessage', { chat_id: uid, text: `Дякуємо! Ваш розрахунок кухні (орієнтовно ${total}) передано менеджеру. Він напише вам найближчим часом — уточнить розміри й домовиться про замір.`, reply_markup: managerBtn });
+    await tgApi(env, 'sendMessage', { chat_id: uid, text: `Дякуємо! Ваш розрахунок кухні${total ? ` (орієнтовно ${total})` : ''} передано менеджеру. Він напише вам найближчим часом — уточнить розміри й домовиться про замір.`, reply_markup: managerBtn });
   }
   return json({ ok: !!r.ok }, h);
 }
