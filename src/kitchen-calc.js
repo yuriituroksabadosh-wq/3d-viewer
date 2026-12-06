@@ -325,7 +325,7 @@ export function autofill(shape, lens, P, { fridge = true } = {}) {
   for (const m of lower) {
     const d = P.lower[m.type];
     if (!d || d.tall) continue;
-    upper.push({ type: ['oven', 'hob', 'hobDoor'].includes(m.type) ? 'hood' : 'door', w: m.w });
+    upper.push({ type: ['oven', 'hob', 'hobDoor'].includes(m.type) ? 'hoodIn' : 'door', w: m.w });
   }
   return { lower, upper };
 }

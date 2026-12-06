@@ -675,7 +675,7 @@ function syncUpper() {
   S.upper = base.map((m, i) => {
     const o = S.upper[i] || {};
     const hood = o.type === 'hood' || o.type === 'hoodIn';
-    const type = o.tm ? o.type : HOB.includes(m.type) ? (hood ? o.type : 'hood') : (!o.type || hood ? 'door' : o.type);
+    const type = o.tm ? o.type : HOB.includes(m.type) ? (hood ? o.type : 'hoodIn') : (!o.type || hood ? 'door' : o.type);
     const u = { type, w: m.w };
     if (o.tm) u.tm = true;
     if (o.manual) { u.w = o.w; u.manual = true; carry += o.w - m.w; } else if (carry) {
@@ -693,7 +693,7 @@ function render() {
   syncUpper();
   $('upper-sync').hidden = !S.upperManual && !S.upper.some((m) => m.manual || m.tm);
   chips($('shape'), Object.entries(SHAPES).map(([k, v]) => [k, v.name]), () => S.shape, (k) => {
-    if (S.shape !== k) S.view = k === 'line' ? 'front' : 'top';
+    if (S.shape !== k) S.view = 'front';
     if (k === 'line') S.lower = S.lower.filter((m) => m.type !== 'corner');
     S.shape = k;
   });
