@@ -47,7 +47,7 @@ export function layoutW(c) {
     const w = Math.max(0, ws[i]);
     const top = y1;
     const zone = top - y0;
-    const sec = { i, type: s.type, x, w, shelves: [], rods: [], drawers: [] };
+    const sec = { i, type: s.type, dr: s.dr || '', x, w, shelves: [], rods: [], drawers: [] };
     const shelf = (y) => sec.shelves.push(Math.round(y));
     const rod = (y) => sec.rods.push(Math.round(y));
     const evenShelves = (from, to) => { const k = Math.max(1, Math.floor((to - from) / SH_STEP)); for (let j = 1; j <= k; j++) { const y = from + ((to - from) * j) / (k + 1); if (to - y > 120) shelf(y); } };
@@ -68,7 +68,7 @@ export function layoutW(c) {
   const parts = out.slice(0, -1).map((s) => s.x + s.w); // ліва грань кожної перегородки
   // Антресоль: свої секції (antSecs) або як унизу (0)
   const an = Math.min(6, Math.max(0, Math.round(+c.antSecs || 0)));
-  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w }));
+  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr }));
   if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw })); }
   const aparts = antH ? antSections.slice(0, -1).map((s) => s.x + s.w) : [];
   return {
@@ -83,17 +83,17 @@ export function kupeDoors(c, lay = layoutW(c)) {
   return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
 }
 
-/** Двері розпашної: на секцію 1 (до 600) або 2; антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
+/** Двері розпашної: на секцію 1 (до 600) або 2, або як задав клієнт (dr: L/R — одні двері з петлями зліва/справа, 2 — дві); антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
 export function swingDoors(c, lay = layoutW(c)) {
   const doors = [];
   const row = (secs, a, b) => {
     for (const s of secs) {
-      const k = s.w > 600 ? 2 : 1;
+      const k = s.dr === '2' ? 2 : s.dr === 'L' || s.dr === 'R' ? 1 : s.w > 600 ? 2 : 1;
       let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
       if (s.i === 0) x0 = lay.bx0;
       if (s.i === secs.length - 1) x1 = lay.bx0 + lay.BW;
       const w = (x1 - x0) / k;
-      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? s.i % 2 === 1 : j === 1 });
+      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? (s.dr ? s.dr === 'R' : s.i % 2 === 1) : j === 1 });
     }
   };
   row(lay.sections, PLINTH, lay.mainTop);

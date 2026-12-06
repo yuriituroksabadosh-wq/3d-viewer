@@ -241,6 +241,16 @@ function rows() {
     del.disabled = S.sections.length <= 1;
     del.onclick = () => { S.sections.splice(i, 1); render(); };
     r.append(idx, type, w, del);
+    if (S.type === 'swing') {
+      // Двері секції: авто, одні з петлями зліва/справа, дві
+      const dr = document.createElement('select');
+      dr.className = 'k-dr';
+      dr.setAttribute('aria-label', `Секція ${i + 1}: двері`);
+      const auto = (lay.sections[i]?.w || 0) > 600 ? '2 двері' : '1 двері';
+      for (const [k, t] of [['', `Двері: авто (${auto})`], ['L', '1 двері, петлі зліва'], ['R', '1 двері, петлі справа'], ['2', '2 двері']]) dr.add(new Option(t, k, false, k === (s.dr || '')));
+      dr.onchange = () => { s.dr = dr.value; render(); };
+      r.append(dr);
+    }
     box.append(r);
   });
 }
