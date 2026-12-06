@@ -206,7 +206,7 @@ function frontView(svg, lay) {
         if (gl) for (let s = 1; s < 3; s++) line(x + 12, yy + (hh * s) / 3, x + w - 12, yy + (hh * s) / 3, 'split');
         if (!gola && where !== 'none') {
           if (where === 'drawer') bar(x + w / 2, yy + hh - 60, false);
-          else if (where === 'tall') bar(x + w - 50, k === parts.length - 1 ? yy + 60 : yy + hh - 200, true);
+          else if (where === 'tall') bar(x + w - 50, k === 0 ? yy + hh - 200 : yy + 60, true);
         }
         yy += hh;
       });
@@ -393,7 +393,7 @@ function price() {
     d.className = 'k-line';
     d.innerHTML = '<span></span><b></b>';
     d.firstChild.textContent = l.name;
-    d.lastChild.textContent = `~ ${money(Math.round(l.sum))} грн`;
+    d.lastChild.textContent = `${money(Math.round(l.sum / 100) * 100)} грн`;
     box.append(d);
   }
   return r;
