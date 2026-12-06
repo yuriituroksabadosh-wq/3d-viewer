@@ -85,6 +85,7 @@ const STYLE = `<style>
   .mirror{fill:url(#mir)}.lacobel{fill:#f2efe8}.dim{stroke:#8a7f6c;stroke-width:5}.dt{font:600 90px Manrope,sans-serif;fill:#6b5a43;text-anchor:middle}
   .nb{fill:#a8834c;stroke:#fff;stroke-width:10}.nbt{font:800 110px Manrope,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central}
   .ceil{stroke:#b9b2a5;stroke-width:6;stroke-dasharray:30 20}
+  .ds{font:700 80px Manrope,sans-serif;fill:#2b2620;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#fff;stroke-width:16px;stroke-linejoin:round}
 </style>`;
 const MIRROR = '<linearGradient id="mir" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9eef1"/><stop offset=".45" stop-color="#c9d3d8"/><stop offset=".55" stop-color="#eef3f5"/><stop offset="1" stop-color="#b8c3c9"/></linearGradient>';
 
@@ -112,6 +113,8 @@ function draw(svg, view) {
   // Ніша: стіни з боків і стеля
   if (c.mount === 'niche') { rect(-160, 0, 160, H + 60, 'wallN'); rect(W, 0, 160, H + 60, 'wallN'); line(-200, H, W + 200, H, 'ceil'); }
   line(-220, 0, W + 220, 0, 'floor');
+  // Розмір фасаду в центрі дверей; на вузьких — вертикально
+  const size = (x, y, w, h) => text(x + w / 2, y + h / 2, `${Math.round(w)}×${Math.round(h)}`, 'ds', w < 520);
   const pan = (x, y, w, h, f = fc) => rect(x, y, w, h, 'pan', ` style="fill:${f}"`);
   // Корпуси: боковини, цоколь, дах, дно (основний і антресоль)
   const boxes = () => {
@@ -171,6 +174,7 @@ function draw(svg, view) {
       const x = kd.x0 + i * (kd.w - 30);
       const f = S.fills[i] || 'dsp';
       door(x, kd.y, kd.h, f);
+      size(x, kd.y, kd.w, kd.h);
     }
   } else {
     boxes();
@@ -180,6 +184,7 @@ function draw(svg, view) {
       const hx = d.right ? d.x + 50 : d.x + d.w - 62;
       const hy = d.top ? d.y + 110 : d.h > 1200 ? d.y + Math.min(1100, d.h / 2) : d.y + d.h - 200;
       rect(hx, hy - 70, 12, 140, 'hdl');
+      size(d.x, d.y, d.w, d.h);
     }
   }
   // Розміри: секції (знизу), ширина, висота праворуч, глибина
@@ -356,7 +361,9 @@ function gate() {
   b.onclick = act;
   cap.textContent = on ? `Орієнтовно · ще ${restText()}` : capT;
   const free = st ? st.free : 2, cost = st ? st.price : 200;
-  lim.textContent = !inTg
+  const ERR = { calc: 'Не вдалося порахувати цю шафу — напишіть менеджеру @turok_yura.', net: 'Немає зв\x27язку з сервером — спробуйте ще раз.', empty: 'Додайте хоча б одну секцію.', locked: 'Час прорахунку минув — натисніть «Прорахувати».', big: 'Забагато даних — приберіть кілька секцій.', tg: 'Відкрийте конструктор кнопкою в боті.' };
+  const errT = inTg && st && Q.err && !/^(pay|phone|contact)$/.test(Q.err) && !shown() ? `⚠️ ${ERR[Q.err] || `Помилка: ${Q.err}`} ` : '';
+  lim.textContent = errT + (!inTg
     ? 'Ціну рахуємо в Telegram-боті М3: підтвердіть номер, і перші 2 прорахунки шафи — безкоштовно.'
     : st && st.phone && !st.left && !active() && st.credits > 0
       ? 'Оплату підтверджено ✅ Натисніть «Прорахувати» — ціна відкриється на 2 години.'
@@ -364,7 +371,7 @@ function gate() {
       ? 'Реквізити надіслано в чат з ботом. Щойно менеджер підтвердить оплату — ціна відкриється тут.'
     : st && st.phone && !st.left && !active()
       ? `Безкоштовні прорахунки шафи (${free}) використано. Наступний — ${cost} грн: натисніть «Ціна · ${cost} грн», реквізити прийдуть у чат з ботом.`
-      : `⚠️ ${free} прорахунки шафи безкоштовно, далі — ${cost} грн за прорахунок. Кожен відкриває ціну на 2 години: за цей час можна міняти шафу скільки завгодно.${st && st.phone && st.left < free ? ` Залишилось безкоштовних: ${st.left}.` : ''}`;
+      : `⚠️ ${free} прорахунки шафи безкоштовно, далі — ${cost} грн за прорахунок. Кожен відкриває ціну на 2 години: за цей час можна міняти шафу скільки завгодно.${st && st.phone && st.left < free ? ` Залишилось безкоштовних: ${st.left}.` : ''}`);
 }
 
 function price() {
