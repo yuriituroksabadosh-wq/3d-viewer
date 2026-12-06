@@ -41,7 +41,7 @@ const thousands = (r) => `${money(r.low / 1000)}–${money(r.high / 1000)} ти�
 const lens = () => S.walls.slice(0, SHAPES[S.shape].walls.length).map((w) => Math.max(0, +w || 0));
 const defOf = (row, m) => P[row][m.type] || {};
 const widthsFor = (row, type) => P[row][type]?.widths || P.widths;
-const tag = (row, m, i) => (row === 'upper' ? `В${i + 1}` : defOf('lower', m).tall ? `П${i + 1}` : `Н${i + 1}`);
+const tag = (row, m, i) => `${i + 1}`;
 
 // ---------- Вибір-«чипи» ----------
 function chips(el, items, get, set) {
@@ -204,6 +204,7 @@ const STYLE = `<style>
   .pl{fill:#e3d6c0;stroke:#6b5a43;stroke-width:8}.pt{fill:#cdbb9c;stroke:#6b5a43;stroke-width:8}.pu{fill:none;stroke:#a8834c;stroke-width:10;stroke-dasharray:40 26}
   .pg{fill:#cfe3ea;stroke:#6b5a43;stroke-width:8}.over{fill:#f3c1b9;stroke:#c0392b;stroke-width:10}.frz{fill:#e4e6e8;stroke:#7d8287;stroke-width:5}.pa{fill:#e4e6e8;stroke:#7d8287;stroke-width:8}
   .ceil{stroke:#b9b2a5;stroke-width:6;stroke-dasharray:30 20}.corn{fill:#b89d72;stroke:#6b5a43;stroke-width:4}.aplL{fill:#6b6b6b}.tap{fill:#a7adb3;stroke:#5f6368;stroke-width:4}.sinkB{fill:#8f959b}
+  .nb{fill:#a8834c;stroke:#fff;stroke-width:14}.nbt{font:800 150px Manrope,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central}
   .dim{stroke:#8a7f6c;stroke-width:5}.dt{font:600 120px Manrope,sans-serif;fill:#6b5a43;text-anchor:middle}
 </style>`;
 
@@ -374,6 +375,10 @@ function frontView(svg, lay) {
     else fronts(x, upBottom, w, upH, frontsOf(d, w), false, 'upper', d.glass);
     if (gola && m.type !== 'shelf') rect(x, upBottom, w, 18, 'gola');
   }
+  // Номери модулів — як у списках під схемою
+  const badge = (cx, cy, n) => out.push(`<circle cx="${cx}" cy="${Y(cy)}" r="105" class="nb"/><text x="${cx}" y="${Y(cy)}" class="nbt">${n}</text>`);
+  for (const p of lay.lower) badge(X(p) + p.m.w / 2, plinth + lowH / 2, tag('lower', p.m, p.i));
+  for (const p of lay.upper) badge(X(p) + p.m.w / 2, upBottom + upH / 2, tag('upper', p.m, p.i));
   // Карниз над верхом і пеналами
   if (g.corn) for (const [a, b] of topRow) rect(a, upTop, b - a, g.corn.h, 'corn');
   // Розміри: ширини модулів знизу, загальна довжина, висоти праворуч
@@ -919,7 +924,7 @@ form.onsubmit = async (e) => {
     btn.textContent = 'Надіслано';
   } catch (err) {
     msg.textContent = String(err.message) === 'often'
-      ? 'Заявку вже надіслано. Спробуйте ще раз за хвилину.'
+      ? 'Заявку вже отримали — менеджер напише вам. Наступну можна надіслати за хвилину.'
       : 'Не вдалося надіслати. Перевірте інтернет або напишіть менеджеру @turok_yura.';
     msg.className = 'k-msg err';
     btn.disabled = false;

@@ -388,7 +388,6 @@ async function kitchenOrder(request, env) {
   if (!u && phone.replace(/\D/g, '').length < 9) return json({ ok: false, error: 'phone' }, h);
   const rl = `kq:${u ? u.id : request.headers.get('CF-Connecting-IP') || 'x'}`;
   if (await env.M3.get(rl)) return json({ ok: false, error: 'often' }, h);
-  await env.M3.put(rl, '1', { expirationTtl: 60 });
   const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 20).map((l) => clean(l, 400)).filter(Boolean);
   const name = clean(d.name, 60), comment = clean(d.comment, 500), total = clean(d.total, 60);
   const uid = u && /^[0-9]{1,15}$/.test(String(u.id)) ? String(u.id) : '';
@@ -405,6 +404,8 @@ async function kitchenOrder(request, env) {
     pdfBin ? '📄 Схема, ціна й комплектація — у PDF нижче' : ''].filter(Boolean).join('\n');
   let r = await toManager(env, body([uid ? `<a href="tg://user?id=${uid}">${name || clean(u.first_name, 60) || 'клієнт'}</a>` : name, nick].filter(Boolean).join(' ')));
   if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
+  // Пауза на хвилину — лише після заявки, що дійшла: невдала спроба не блокує повтор
+  if (r.ok) await env.M3.put(rl, '1', { expirationTtl: 60 });
   if (r.ok && pdfBin) {
     const fd = new FormData();
     fd.append('chat_id', String(env.CHAT_ID));
