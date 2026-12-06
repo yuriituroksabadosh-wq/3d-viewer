@@ -18,5 +18,5 @@ export default defineConfig({
   base: './',
   plugins: [copyData()],
   // Дві сторінки: 3D-перегляд і конструктор кухні
-  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), kitchen: resolve(import.meta.dirname, 'kitchen.html') } } },
+  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), kitchen: resolve(import.meta.dirname, 'kitchen.html'), wardrobe: resolve(import.meta.dirname, 'wardrobe.html') } } },
 });

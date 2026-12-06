@@ -1,0 +1,35 @@
+{
+  "_": "Назви для конструктора шафи (без собівартості — її знає лише воркер: wardrobe-cost.json). Декори беруться з kitchen-prices.json.",
+  "round": 1000,
+  "types": { "kupe": { "name": "Шафа-купе" }, "swing": { "name": "Розпашна" } },
+  "mounts": { "free": { "name": "Окремо стояча" }, "niche": { "name": "У нішу (між стінами)" } },
+  "sections": {
+    "shelves": { "name": "Полиці" },
+    "rod": { "name": "Штанга (довгий одяг)" },
+    "rod2": { "name": "Дві штанги (сорочки, штани)" },
+    "rodShelves": { "name": "Штанга + полиці знизу" },
+    "drawers": { "name": "Шухляди + полиці" }
+  },
+  "profile": {
+    "budget": { "name": "Відкритий профіль, срібло" },
+    "mid": { "name": "Закритий профіль Combi, срібло" },
+    "premium": { "name": "Чорний профіль, посилені ролики" }
+  },
+  "fill": {
+    "dsp": { "name": "ДСП", "c": null },
+    "mirror": { "name": "Дзеркало", "c": "#cfd8dc" },
+    "lacobel": { "name": "Скло лакобель", "c": "#f2efe8" },
+    "combo": { "name": "ДСП + дзеркало", "c": null }
+  },
+  "facade": {
+    "kronospan": { "name": "ДСП Kronospan" },
+    "egger": { "name": "ДСП Egger" },
+    "mdf_film": { "name": "МДФ у плівці, мат" },
+    "mdf_paint": { "name": "МДФ фарбований, мат" }
+  },
+  "hardware": {
+    "budget": { "name": "Бюджетні петлі (Китай)" },
+    "mid": { "name": "Muller / GTV / Giff" },
+    "blum": { "name": "Blum (преміум)" }
+  }
+}

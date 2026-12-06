@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Конструктор шафи — М3 Меблі</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Зберіть шафу-купе чи розпашну шафу й дізнайтеся орієнтовну вартість під ключ." />
+    <link rel="icon" type="image/png" href="/src/assets/logo-m3.png" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="kitchen.css" />
+  </head>
+  <body class="w-page">
+    <header class="k-head">
+      <img class="k-logo" src="/src/assets/logo-m3.png" alt="М3 Меблі" />
+      <div>
+        <h1>Конструктор шафи</h1>
+        <p>Купе чи розпашна — зберіть і дізнайтеся ціну</p>
+      </div>
+    </header>
+
+    <main class="k-main">
+      <section class="k-card k-scheme-card">
+        <div id="view" class="k-chips k-view" role="radiogroup" aria-label="Вид схеми"></div>
+        <svg id="scheme" class="k-scheme" role="img" aria-label="Схема шафи"></svg>
+        <p id="fit" class="k-fit"></p>
+        <button id="scheme-min" class="k-min" type="button" aria-expanded="true">Згорнути схему ▲</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">1</span>Шафа</h2>
+        <div id="type" class="k-chips" role="radiogroup" aria-label="Тип шафи"></div>
+        <div id="mount" class="k-chips" role="radiogroup" aria-label="Установка"></div>
+        <div class="k-walls k-dims">
+          <label>Ширина, мм<input id="W" type="number" inputmode="numeric" min="800" max="4800" step="10" /></label>
+          <label>Висота, мм<input id="H" type="number" inputmode="numeric" min="1800" max="3000" step="10" /></label>
+          <label>Глибина, мм<input id="D" type="number" inputmode="numeric" min="350" max="800" step="10" /></label>
+        </div>
+        <p id="mount-hint" class="k-hint"></p>
+        <label class="k-check"><input type="checkbox" id="antresol" /> Антресоль зверху (полиця під стелею)</label>
+        <button id="auto" class="k-btn k-btn-soft" type="button">Заповнити автоматично</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">2</span>Секції всередині</h2>
+        <p class="k-hint">Зліва направо. Ширину ділимо порівну — або задайте свою, решта підлаштується.</p>
+        <div id="rows" class="k-rows"></div>
+        <button id="add" class="k-add" type="button">+ Додати секцію</button>
+      </section>
+
+      <section class="k-card" id="doors-card">
+        <h2><span class="k-n">3</span><span id="doors-title">Двері</span></h2>
+        <div id="kupe-box">
+          <h3>Профіль дверей</h3>
+          <div id="profile" class="k-chips k-chips-price" role="radiogroup" aria-label="Профіль"></div>
+          <h3>Наповнення дверей</h3>
+          <div id="fills" class="k-fills"></div>
+        </div>
+        <div id="swing-box">
+          <h3>Фасади</h3>
+          <div id="facade" class="k-chips k-chips-price" role="radiogroup" aria-label="Фасади"></div>
+          <h3>Петлі</h3>
+          <div id="hardware" class="k-chips k-chips-price" role="radiogroup" aria-label="Петлі"></div>
+        </div>
+        <h3><span id="decor-cap">Колір</span> <span id="decor-name" class="k-dname"></span></h3>
+        <div id="decor" class="k-swatches" role="radiogroup" aria-label="Колір"></div>
+        <p id="decor-note" class="k-hint" hidden>Фарбуємо в будь-який колір RAL / NCS — напишіть код у коментарі до заявки.</p>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">4</span>Додатково</h2>
+        <label class="k-check"><input type="checkbox" id="led" /> LED-підсвітка всередині</label>
+      </section>
+
+      <section class="k-card k-break">
+        <h2>З чого складається ціна</h2>
+        <p id="limit" class="k-limit"></p>
+        <div id="lines"></div>
+        <button id="pdf" class="k-btn k-btn-soft" type="button" hidden>📄 Отримати PDF з ціною і схемою</button>
+        <p class="k-note">У ціну входять матеріали, виготовлення, доставка й монтаж. Точну вартість менеджер порахує після заміру.</p>
+      </section>
+    </main>
+
+    <footer class="k-bar">
+      <div class="k-price">
+        <span id="price-cap">Орієнтовно</span>
+        <b id="price">—</b>
+        <button id="gate" class="k-gate" type="button" hidden></button>
+      </div>
+      <button id="send" class="k-btn" type="button">Надіслати заявку</button>
+    </footer>
+
+    <div id="sheet" class="k-sheet" hidden>
+      <div class="k-sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">Заявка на розрахунок</h2>
+        <p id="sheet-sum" class="k-sheet-sum"></p>
+        <form id="form">
+          <label>Ім'я<input name="name" autocomplete="name" maxlength="60" /></label>
+          <label id="phone-wrap">Телефон<input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+380…" /></label>
+          <label>Коментар<textarea name="comment" rows="3" maxlength="500" placeholder="Місто, коли зручно на замір, побажання"></textarea></label>
+          <label class="k-file">📎 Додати фото чи референс (до 3)<input id="photos" type="file" accept="image/*" multiple /></label>
+          <div id="photo-list" class="k-photos"></div>
+          <p id="form-msg" class="k-msg" role="status"></p>
+          <div class="k-sheet-btns">
+            <button type="button" class="k-btn k-btn-soft" id="sheet-close">Скасувати</button>
+            <button type="submit" class="k-btn" id="form-send">Надіслати</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/src/wardrobe.js"></script>
+  </body>
+</html>

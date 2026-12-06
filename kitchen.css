@@ -82,7 +82,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .k-walls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .k-walls label { display: grid; gap: 2px; font-size: 13px; color: var(--hint); flex: 1 1 120px; }
-.k-walls input, .k-row select, .k-sheet input, .k-sheet textarea {
+.k-walls input, .k-row select, .k-row input, .k-sheet input, .k-sheet textarea {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 10px;
@@ -192,3 +192,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-heights { margin: 8px 0 4px; }
 .k-link { border: 0; background: none; color: var(--gold); font-weight: 700; padding: 4px 0 8px; cursor: pointer; }
 .k-link[hidden] { display: none; }
+
+/* Конструктор шафи */
+.k-row input { padding: 8px; font-size: 15px; border: 1px solid var(--border); border-radius: 10px; background: #fff; width: 100%; min-width: 0; }
+.k-fills { display: grid; gap: 8px; }
+.k-fill { display: grid; gap: 4px; }
+.k-fill > span { font-size: 13px; font-weight: 700; color: var(--hint); }
+.k-del:disabled { opacity: 0.35; cursor: default; }
+.w-page .k-scheme { height: 300px; }
+@media (min-width: 720px) { .w-page .k-scheme { height: 460px; } }
