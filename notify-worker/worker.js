@@ -45,7 +45,7 @@ const BTN_MANAGER = '✉️ Написати менеджеру';
 const mainKb = { keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
 // Те саме меню, але з шафою — лише менеджеру/розробнику (CHAT_ID), поки шафа в тесті
 const BTN_WARDROBE = '🚪 Конструктор шафи (тест)';
-const devKb = () => ({ keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_WARDROBE, web_app: { url: wUrl() } }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
+const devKb = () => ({ keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
 const startBtns = { inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: KITCHEN_URL } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 
 const cors = (origin) => ({
@@ -201,7 +201,9 @@ async function onUpdate(request, env) {
   if (String(m.from.id) === String(env.CHAT_ID)) {
     const ul = /^\/?(безліміт|unlimited)\s+(.+)$/i.exec(text);
     if (ul) { await reply(await toggleTester(env, ul[2])); return new Response('ok'); }
-    if (/^\/?(шафа|wardrobe)$/i.test(text) || text === BTN_WARDROBE) { await reply('Конструктор шафи (тест, клієнтам ще не показуємо):', { reply_markup: wardrobeBtn() }); await reply('Кнопка шафи є й у меню внизу — бачиш лише ти.', { reply_markup: devKb() }); return new Response('ok'); }
+    // Кнопка меню внизу — текстова: web_app з reply-клавіатури відкривається без initData (без ціни), тому шлемо inline-кнопку
+    if (text === BTN_WARDROBE) { await reply('Тисни — відкриється з ціною:', { reply_markup: wardrobeBtn() }); return new Response('ok'); }
+    if (/^\/?(шафа|wardrobe)$/i.test(text)) { await reply('Конструктор шафи (тест, клієнтам ще не показуємо):', { reply_markup: wardrobeBtn() }); await reply('Кнопка шафи є й у меню внизу (бачиш лише ти) — вона присилає кнопку з ціною.', { reply_markup: devKb() }); return new Response('ok'); }
     if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
     const dr = /^\/?(сьогодні|вчора|today|yesterday)$/i.exec(text);
     if (dr) { await reply(await dayReport(env, kyivDay(Date.now() - (/вчора|yesterday/i.test(dr[1]) ? 86400e3 : 0)))); return new Response('ok'); }
