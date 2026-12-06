@@ -5,6 +5,7 @@ import P from './kitchen-prices.json';
 import { autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
 import { NOTIFY_URL } from './notify.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
+import logoUrl from './assets/logo-m3-full.png';
 
 const $ = (id) => document.getElementById(id);
 const tg = window.Telegram?.WebApp;
@@ -536,8 +537,8 @@ async function pdfPage() {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   const font = (w, s) => `${w} ${s}px Manrope, Arial, sans-serif`;
   const text = (t, px, py, w = 400, s = 24, col = '#2b2620', align = 'left') => { x.font = font(w, s); x.fillStyle = col; x.textAlign = align; x.fillText(t, px, py); };
-  const wrap = (t, px, py, maxW, s = 22, col = '#4a4237', lh = 1.4) => {
-    x.font = font(400, s); x.fillStyle = col; x.textAlign = 'left';
+  const wrap = (t, px, py, maxW, s = 22, col = '#4a4237', lh = 1.4, wt = 400) => {
+    x.font = font(wt, s); x.fillStyle = col; x.textAlign = 'left';
     let line = '';
     for (const wd of String(t).split(' ')) {
       const test = line ? `${line} ${wd}` : wd;
@@ -546,11 +547,13 @@ async function pdfPage() {
     if (line) { x.fillText(line, px, py); py += s * lh; }
     return py;
   };
-  text('М3 Меблі', M, 100, 800, 46, '#a8834c');
-  text('Прорахунок кухні', M, 148, 600, 30);
+  const logo = new Image();
+  await new Promise((ok) => { logo.onload = ok; logo.onerror = ok; logo.src = logoUrl; });
+  if (logo.naturalWidth) x.drawImage(logo, M, 36, 150 * logo.naturalWidth / logo.naturalHeight, 150);
+  text('Прорахунок кухні', M + 210, 128, 700, 38);
   text(new Date().toLocaleDateString('uk-UA'), W - M, 100, 400, 24, '#8a7f6c', 'right');
   if (Q.st?.phone) text(Q.st.phone, W - M, 140, 400, 24, '#8a7f6c', 'right');
-  let y = 190;
+  let y = 214;
   const put = async (draw, maxH) => {
     const { img, ratio } = await svgImage(draw);
     let w = W - 2 * M, h = w * ratio;
@@ -558,8 +561,8 @@ async function pdfPage() {
     x.drawImage(img, (W - w) / 2, y, w, h);
     y += h + 24;
   };
-  await put(frontView, 560);
-  await put(topView, 230);
+  await put(frontView, 500);
+  await put(topView, 200);
   x.fillStyle = '#f3ece0'; x.fillRect(M, y, W - 2 * M, 84);
   text('Орієнтовно', M + 24, y + 52, 600, 26, '#6b5a43');
   text(thousands(Q.res), W - M - 24, y + 56, 800, 40, '#2b2620', 'right');
@@ -570,9 +573,9 @@ async function pdfPage() {
     y += 38;
   }
   y += 14;
-  for (const t of summaryLines()) { if (y > H - 170) break; y = wrap(t, M, y, W - 2 * M, 19); }
-  wrap('Ціна орієнтовна: матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.', M, H - 110, W - 2 * M, 18, '#8a7f6c');
-  text('Менеджер: t.me/turok_yura · бот: t.me/m3_prodject_bot', M, H - 40, 400, 18, '#8a7f6c');
+  for (const t of summaryLines()) { if (y > H - 190) break; y = wrap(t, M, y, W - 2 * M, 19); }
+  wrap('Ціна орієнтовна: матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.', M, H - 118, W - 2 * M, 20, '#c0392b', 1.4, 600);
+  text('Менеджер: t.me/turok_yura · бот: t.me/m3_prodject_bot', M, H - 48, 400, 18, '#8a7f6c');
   return c;
 }
 $('pdf').onclick = async () => {
