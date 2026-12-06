@@ -928,3 +928,13 @@ form.onsubmit = async (e) => {
 
 render();
 if (inTg) loadStatus().then(() => { if (active()) quote(); });
+
+// Клавіатура телефона не закриває схему: ховаємо її після вводу числа (кнопка «Готово» / Enter, зміна, дотик поза полем)
+const numInp = (el) => el instanceof HTMLInputElement && el.type === 'number';
+document.addEventListener('focusin', (e) => { if (numInp(e.target)) e.target.setAttribute('enterkeyhint', 'done'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && numInp(e.target)) { e.preventDefault(); e.target.blur(); } });
+document.addEventListener('change', (e) => { if (numInp(e.target)) e.target.blur(); }, true);
+document.addEventListener('touchstart', (e) => {
+  const a = document.activeElement;
+  if (numInp(a) && !(e.target instanceof Element && e.target.closest('input, select, textarea, label'))) a.blur();
+}, { passive: true });
