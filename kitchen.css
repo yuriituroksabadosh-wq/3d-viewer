@@ -1,0 +1,148 @@
+:root {
+  --bg: #f4f1ec;
+  --surface: #ffffff;
+  --text: #1d1d1f;
+  --hint: #74716c;
+  --border: #e2ddd4;
+  --gold: #a8834c;
+  --gold-soft: #f3ebdd;
+  --ink: #2b2b2b;
+  --danger: #c0392b;
+  --ok: #2e7d4f;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+
+.k-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.k-logo { height: 40px; width: auto; }
+.k-head h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+.k-head p { margin: 0; font-size: 13px; color: var(--hint); }
+
+.k-main { max-width: 720px; margin: 0 auto; padding: 12px 16px; display: grid; gap: 12px; }
+.k-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.k-card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.k-card h3 { margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--hint); text-transform: uppercase; letter-spacing: 0.04em; }
+.k-n {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  background: var(--gold); color: #fff; font-size: 13px;
+}
+
+.k-scheme-card { position: sticky; top: 0; z-index: 5; padding: 10px 12px 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05); }
+.k-scheme { display: block; width: 100%; height: 118px; }
+.k-fit { margin: 4px 0 0; font-size: 13px; color: var(--hint); text-align: center; }
+.k-fit.bad { color: var(--danger); font-weight: 700; }
+.k-fit.good { color: var(--ok); }
+
+.k-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.k-chip {
+  border: 1px solid var(--border);
+  background: #faf8f4;
+  border-radius: 999px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 36px;
+}
+.k-chip[aria-checked="true"] { background: var(--gold); border-color: var(--gold); color: #fff; }
+
+.k-walls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.k-walls label { display: grid; gap: 2px; font-size: 13px; color: var(--hint); flex: 1 1 120px; }
+.k-walls input, .k-row select, .k-sheet input, .k-sheet textarea {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: #fff;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.k-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 14px; }
+.k-check input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+.k-rows { display: grid; gap: 6px; }
+.k-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 96px 36px; gap: 6px; align-items: center; }
+.k-row .k-idx { font-size: 12px; color: var(--hint); text-align: center; font-weight: 700; }
+.k-row select { padding: 8px; font-size: 15px; }
+.k-del {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+  background: #fff; cursor: pointer; font-size: 18px; line-height: 1; color: var(--hint);
+}
+.k-empty { color: var(--hint); font-size: 14px; margin: 0; }
+.k-add {
+  margin-top: 8px; width: 100%; border: 1px dashed var(--gold); color: var(--gold);
+  background: transparent; border-radius: 10px; padding: 9px; cursor: pointer; font-weight: 700;
+}
+
+.k-opts { display: grid; gap: 4px; }
+.k-opts .k-check { margin: 0; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f1ede6; }
+.k-opts .k-check:last-child { border-bottom: 0; }
+.k-opts .k-check span { flex: 1; }
+.k-opts .k-check em { font-style: normal; color: var(--hint); font-size: 13px; }
+
+.k-break .k-line { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #f1ede6; font-size: 14px; }
+.k-break .k-line b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.k-note { font-size: 12.5px; color: var(--hint); margin: 10px 0 0; }
+
+.k-btn {
+  border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 800; cursor: pointer;
+  background: var(--gold); color: #fff; min-height: 46px;
+}
+.k-btn:disabled { opacity: 0.55; cursor: default; }
+.k-btn-soft { background: var(--gold-soft); color: var(--ink); width: 100%; }
+
+.k-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; align-items: center; gap: 12px; justify-content: space-between;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.06);
+}
+.k-price { display: grid; line-height: 1.15; min-width: 0; }
+.k-price span { font-size: 12px; color: var(--hint); }
+.k-price b { font-size: 19px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.k-sheet { position: fixed; inset: 0; z-index: 20; background: rgba(20, 18, 15, 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.k-sheet[hidden] { display: none; }
+.k-sheet-box {
+  background: var(--surface); width: 100%; max-width: 520px; border-radius: 18px 18px 0 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto;
+}
+.k-sheet h2 { margin: 0 0 4px; font-size: 18px; }
+.k-sheet-sum { margin: 0 0 12px; color: var(--gold); font-weight: 800; }
+.k-sheet form { display: grid; gap: 10px; }
+.k-sheet label { display: grid; gap: 4px; font-size: 13px; color: var(--hint); font-weight: 600; }
+.k-sheet-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.k-msg { margin: 0; font-size: 14px; font-weight: 700; }
+.k-msg.err { color: var(--danger); }
+.k-msg.ok { color: var(--ok); }
+
+@media (min-width: 760px) {
+  .k-scheme { height: 190px; }
+  .k-bar { padding-left: calc(50% - 344px); padding-right: calc(50% - 344px); }
+}

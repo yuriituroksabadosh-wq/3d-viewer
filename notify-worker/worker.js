@@ -24,6 +24,9 @@ const EVENTS = {
   expired: '⌛ Відкрили прострочену пропозицію — клієнт повернувся!',
 };
 const managerBtn = { inline_keyboard: [[{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
+// Конструктор кухні (міні-застосунок): клієнт збирає кухню з модулів і бачить орієнтовну ціну
+const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.html';
+const startBtns = { inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: KITCHEN_URL } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 
 const cors = (origin) => ({
   'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
@@ -192,7 +195,11 @@ async function onUpdate(request, env) {
 
   // Клієнт: /start — привітання; інше — передаємо менеджеру
   if (/^\/start\b/.test(text)) {
-    await reply('Вітаємо! Це бот М3 Меблі 🙂\nТут з\'являтимуться ваші 3D-проєкти. З будь-яким питанням — пишіть менеджеру.', { reply_markup: managerBtn });
+    await reply('Вітаємо! Це бот М3 Меблі 🙂\nТут з\'являтимуться ваші 3D-проєкти.\n\nХочете дізнатися ціну кухні вже зараз? Зберіть її з модулів у конструкторі — це хвилина. З будь-яким питанням — пишіть менеджеру.', { reply_markup: startBtns });
+    return new Response('ok');
+  }
+  if (/^(\/kitchen|кухня|конструктор)/i.test(text)) {
+    await reply('Конструктор кухні: оберіть модулі, фасади й стільницю — ціна рахується одразу.', { reply_markup: startBtns });
     return new Response('ok');
   }
   const f = m.from;
@@ -331,6 +338,37 @@ async function sheetPdf(request, env) {
   return json({ ok: r.ok }, { ...cors(origin), 'Cache-Control': 'no-store' });
 }
 
+// ---------- Заявка з конструктора кухні ----------
+// Клієнт з Telegram — перевірений initData (телефон не обов'язковий), з браузера — телефон обов'язково.
+// Не частіше раза на хвилину від одного клієнта / адреси.
+async function kitchenOrder(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
+  const h = { ...cors(origin), 'Cache-Control': 'no-store' };
+  const raw = await request.text();
+  if (raw.length > 20000) return json({ ok: false, error: 'big' }, h);
+  let d;
+  try { d = JSON.parse(raw); } catch { return json({ ok: false, error: 'bad' }, h); }
+  const u = await verifiedUser(d.initData, env.BOT_TOKEN);
+  const phone = clean(d.phone, 30);
+  if (!u && phone.replace(/\D/g, '').length < 9) return json({ ok: false, error: 'phone' }, h);
+  const rl = `kq:${u ? u.id : request.headers.get('CF-Connecting-IP') || 'x'}`;
+  if (await env.M3.get(rl)) return json({ ok: false, error: 'often' }, h);
+  await env.M3.put(rl, '1', { expirationTtl: 60 });
+  const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 20).map((l) => clean(l, 400)).filter(Boolean);
+  const name = clean(d.name, 60), comment = clean(d.comment, 500), total = clean(d.total, 60);
+  const uid = u && /^[0-9]{1,15}$/.test(String(u.id)) ? String(u.id) : '';
+  const nick = u && u.username ? `@${clean(u.username, 40)}` : '';
+  const body = (who) => ['🧮 ЗАЯВКА з конструктора кухні', `Хто: ${who || 'без імені'}`, phone ? `Телефон: ${phone}` : '',
+    total ? `<b>Орієнтовно: ${total}</b>` : '', '—', ...lines, comment ? `Коментар: ${comment}` : ''].filter(Boolean).join('\n');
+  let r = await toManager(env, body([uid ? `<a href="tg://user?id=${uid}">${name || clean(u.first_name, 60) || 'клієнт'}</a>` : name, nick].filter(Boolean).join(' ')));
+  if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
+  if (r.ok && uid) {
+    await tgApi(env, 'sendMessage', { chat_id: uid, text: `Дякуємо! Ваш розрахунок кухні (орієнтовно ${total}) передано менеджеру. Він напише вам найближчим часом — уточнить розміри й домовиться про замір.`, reply_markup: managerBtn });
+  }
+  return json({ ok: !!r.ok }, h);
+}
+
 // ---------- Файли моделей (GLB, КП, присадка) — у KV замість git ----------
 // Так репозиторій не розростається, а відміна видаляє файли насправді. Ключ KV: f:<файл>.
 // Читати — будь-кому (як і сайт); записувати й видаляти — лише з ключем менеджера (REVOKE_KEY).
@@ -375,6 +413,7 @@ export default {
     if (path === '/tg' && request.method === 'POST') return onUpdate(request, env);
     if (path === '/drillkey' && request.method === 'POST') return drillKey(request, env);
     if (path === '/sheetpdf' && request.method === 'POST') return sheetPdf(request, env);
+    if (path === '/kitchen' && request.method === 'POST') return kitchenOrder(request, env);
     return onEvent(request, env);
   },
   async scheduled(event, env, ctx) {

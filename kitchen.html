@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Конструктор кухні — М3 Меблі</title>
+    <meta name="description" content="Зберіть кухню з модулів і дізнайтеся орієнтовну вартість під ключ за хвилину." />
+    <link rel="icon" type="image/png" href="/src/assets/logo-m3.png" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="kitchen.css" />
+  </head>
+  <body>
+    <header class="k-head">
+      <img class="k-logo" src="/src/assets/logo-m3.png" alt="М3 Меблі" />
+      <div>
+        <h1>Конструктор кухні</h1>
+        <p>Зберіть кухню з модулів — ціна рахується одразу</p>
+      </div>
+    </header>
+
+    <main class="k-main">
+      <section class="k-card k-scheme-card">
+        <svg id="scheme" class="k-scheme" role="img" aria-label="Схема кухні спереду"></svg>
+        <p id="fit" class="k-fit"></p>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">1</span>Приміщення</h2>
+        <div id="shape" class="k-chips" role="radiogroup" aria-label="Форма кухні"></div>
+        <div id="walls" class="k-walls"></div>
+        <label class="k-check"><input type="checkbox" id="fridge" checked /> Вбудований холодильник у пеналі</label>
+        <button id="auto" class="k-btn k-btn-soft" type="button">Заповнити автоматично</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">2</span>Нижні модулі</h2>
+        <div id="row-lower" class="k-rows"></div>
+        <button class="k-add" data-row="lower" type="button">+ Додати модуль</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">3</span>Верхні модулі</h2>
+        <div id="upperH" class="k-chips" role="radiogroup" aria-label="Висота верхніх модулів"></div>
+        <div id="row-upper" class="k-rows"></div>
+        <button class="k-add" data-row="upper" type="button">+ Додати модуль</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">4</span>Пенали</h2>
+        <div id="row-tall" class="k-rows"></div>
+        <button class="k-add" data-row="tall" type="button">+ Додати пенал</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">5</span>Матеріали</h2>
+        <h3>Фасади</h3>
+        <div id="facade" class="k-chips" role="radiogroup" aria-label="Фасади"></div>
+        <h3>Ручки</h3>
+        <div id="handles" class="k-chips" role="radiogroup" aria-label="Ручки"></div>
+        <h3>Стільниця</h3>
+        <div id="worktop" class="k-chips" role="radiogroup" aria-label="Стільниця"></div>
+        <h3>Фурнітура</h3>
+        <div id="hardware" class="k-chips" role="radiogroup" aria-label="Фурнітура"></div>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">6</span>Додатково</h2>
+        <div id="options" class="k-opts"></div>
+      </section>
+
+      <section class="k-card k-break">
+        <h2>З чого складається ціна</h2>
+        <div id="lines"></div>
+        <p class="k-note">Ціна орієнтовна: матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.</p>
+      </section>
+    </main>
+
+    <footer class="k-bar">
+      <div class="k-price">
+        <span>Орієнтовно</span>
+        <b id="price">—</b>
+      </div>
+      <button id="send" class="k-btn" type="button">Надіслати заявку</button>
+    </footer>
+
+    <div id="sheet" class="k-sheet" hidden>
+      <div class="k-sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">Заявка на розрахунок</h2>
+        <p id="sheet-sum" class="k-sheet-sum"></p>
+        <form id="form">
+          <label>Ім'я<input name="name" autocomplete="name" maxlength="60" /></label>
+          <label id="phone-wrap">Телефон<input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+380…" /></label>
+          <label>Коментар<textarea name="comment" rows="3" maxlength="500" placeholder="Місто, коли зручно на замір, побажання"></textarea></label>
+          <p class="k-note">Фото чи референс кухні можна надіслати в бот <a href="https://t.me/m3_prodject_bot" target="_blank" rel="noopener">@m3_prodject_bot</a> — менеджер побачить разом із заявкою.</p>
+          <p id="form-msg" class="k-msg" role="status"></p>
+          <div class="k-sheet-btns">
+            <button type="button" class="k-btn k-btn-soft" id="sheet-close">Скасувати</button>
+            <button type="submit" class="k-btn" id="form-send">Надіслати</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/src/kitchen.js"></script>
+  </body>
+</html>

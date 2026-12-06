@@ -1,0 +1,53 @@
+{
+  "_як_правити": "Ціни продажу в грн «під ключ» (матеріали, виготовлення, доставка, монтаж). price — модуль шириною 600 мм; ширший/вужчий рахується пропорційно через widthK. k — множник до модулів. perM — за погонний метр. Відкалібровано на №50 (кухня 3800, 144 692 грн).",
+  "range": 0.1,
+  "round": 1000,
+  "widthK": 0.45,
+  "plinth": 100,
+  "lower": {
+    "door": { "name": "Двері", "price": 9500 },
+    "drawers": { "name": "3 шухляди", "price": 16000, "fronts": 3 },
+    "sink": { "name": "Під мийку", "price": 8500 },
+    "dish": { "name": "Посудомийка (фасад)", "price": 3000, "fronts": 1, "widths": [450, 600] },
+    "oven": { "name": "Під духовку", "price": 7000, "fronts": 1, "widths": [600] },
+    "cargo": { "name": "Карго", "price": 11000, "fronts": 1, "widths": [150, 200, 300, 400] },
+    "corner": { "name": "Кутовий", "price": 12000, "fronts": 1, "widths": [900, 1000, 1050] }
+  },
+  "upper": {
+    "door": { "name": "Двері", "price": 7000 },
+    "lift": { "name": "Підйомник", "price": 11500, "fronts": 1 },
+    "hood": { "name": "Під витяжку", "price": 6000, "fronts": 1 },
+    "shelf": { "name": "Відкрита полиця", "price": 3500, "fronts": 0 }
+  },
+  "upperHeight": { "720": 1, "900": 1.15, "1100": 1.3 },
+  "tall": {
+    "fridge": { "name": "Під холодильник", "price": 23000, "fronts": 2 },
+    "tech": { "name": "Під духовку й мікрохвильовку", "price": 20500, "fronts": 2 },
+    "cabinet": { "name": "Шафа-пенал", "price": 18000, "fronts": 2 }
+  },
+  "widths": [300, 350, 400, 450, 500, 600, 700, 800, 900, 1000],
+  "facade": {
+    "dsp": { "name": "ДСП (Egger, Kronospan)", "k": 1 },
+    "mdf_film": { "name": "МДФ у плівці", "k": 1.08 },
+    "mdf_paint": { "name": "МДФ фарбований", "k": 1.22 }
+  },
+  "hardware": {
+    "std": { "name": "Стандартна", "k": 0.93 },
+    "blum": { "name": "Blum з доводжувачами", "k": 1 }
+  },
+  "handles": {
+    "gola": { "name": "Профіль Gola", "perM": 1200 },
+    "handles": { "name": "Ручки", "perFront": 350 },
+    "push": { "name": "Push-to-open", "perFront": 450 }
+  },
+  "worktop": {
+    "dsp38": { "name": "ДСП 38 мм", "perM": 1600 },
+    "hpl": { "name": "Компакт HPL 12 мм", "perM": 3300 },
+    "quartz": { "name": "Кварц", "perM": 9500 }
+  },
+  "options": {
+    "led": { "name": "LED-підсвітка під верхом", "perM": 1500, "of": "upper" },
+    "drying": { "name": "Сушка для посуду", "price": 2200 },
+    "apron": { "name": "Стінова панель (фартух)", "perM": 2500, "of": "lower" }
+  }
+}
