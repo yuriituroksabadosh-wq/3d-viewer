@@ -20,7 +20,7 @@ const tg = (method, body) => fetch(`https://api.telegram.org/bot${token}/${metho
 }).then((x) => x.json());
 
 console.log('1/3 Підключаю бота до воркера…');
-const w = await tg('setWebhook', { url: `${WORKER}/tg`, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: true });
+const w = await tg('setWebhook', { url: `${WORKER}/tg`, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
 if (!w.ok) { console.error('Telegram: ' + w.description); process.exit(1); }
 
 console.log('2/3 Додаю команду в меню бота…');

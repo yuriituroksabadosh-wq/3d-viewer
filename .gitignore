@@ -10,3 +10,5 @@ data/*.glb
 data/*.kp.bin
 data/*.drill.bin
 data/*.jpg
+# Собівартість кухні — лише локально, воркер бере при деплої (репо публічне)
+src/kitchen-cost.json

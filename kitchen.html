@@ -77,15 +77,18 @@
 
       <section class="k-card k-break">
         <h2>З чого складається ціна</h2>
+        <p id="limit" class="k-limit"></p>
         <div id="lines"></div>
+        <button id="pdf" class="k-btn k-btn-soft" type="button" hidden>📄 Отримати PDF з ціною і схемою</button>
         <p class="k-note">У ціну входять матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.</p>
       </section>
     </main>
 
     <footer class="k-bar">
       <div class="k-price">
-        <span>Орієнтовно</span>
+        <span id="price-cap">Орієнтовно</span>
         <b id="price">—</b>
+        <button id="gate" class="k-gate" type="button" hidden></button>
       </div>
       <button id="send" class="k-btn" type="button">Надіслати заявку</button>
     </footer>

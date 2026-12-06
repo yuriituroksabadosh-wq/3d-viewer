@@ -114,6 +114,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--gold); color: #fff; min-height: 46px;
 }
 .k-btn:disabled { opacity: 0.55; cursor: default; }
+.k-gate { margin-top: 2px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 700 14px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.k-gate:disabled { opacity: 0.6; cursor: default; }
+.k-limit { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--gold-soft); font-size: 14px; line-height: 1.4; }
+.k-limit:empty { display: none; }
+#pdf { margin-top: 12px; }
 .k-btn-soft { background: var(--gold-soft); color: var(--ink); width: 100%; }
 
 .k-bar {

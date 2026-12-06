@@ -11,7 +11,13 @@
 //  • статистика по кожній моделі в KV (stat:<назва>) — відкриття, КП, заявка, відмова;
 //  • щодня о 10:00 (Київ) — нагадування «клієнт мовчить», якщо 3 дні тому відкрив і нічого не натиснув;
 //  • вебхук бота (/tg): менеджер пише «стат 46» або /stat — бот відповідає статистикою;
-//    повідомлення клієнтів боту пересилаються менеджеру.
+//    повідомлення клієнтів боту пересилаються менеджеру;
+//  • ціна конструктора кухні (/kprice) — рахується тут, сайт собівартості не бачить; номер телефону через бота,
+//    2 безкоштовні прорахунки, далі оплата на картку (секрет CARD) з підтвердженням менеджером; PDF (/kpdf).
+
+import KP from '../src/kitchen-prices.json';
+import KC from '../src/kitchen-cost.json';
+import { estimate } from '../src/kitchen-calc.js';
 
 const ALLOWED_ORIGINS = ['https://yuriituroksabadosh-wq.github.io', 'http://localhost:5173'];
 const MANAGER = 'turok_yura';
@@ -168,13 +174,17 @@ async function onUpdate(request, env) {
   }
   let upd;
   try { upd = await request.json(); } catch { return new Response('ok'); }
+  if (upd.callback_query) { await onPayButton(env, upd.callback_query); return new Response('ok'); }
   const m = upd.message;
   if (!m || !m.chat || m.chat.type !== 'private') return new Response('ok');
+  if (m.contact) { await onContact(env, m); return new Response('ok'); }
   const text = (m.text || '').trim();
   const reply = (t, extra = {}) => tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: t, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
 
   // Менеджер
   if (String(m.from.id) === String(env.CHAT_ID)) {
+    const rs = /^\/?(скинути|reset)\s*(.*)$/i.exec(text);
+    if (rs) { await reply(await resetLimits(env, m.from, rs[2])); return new Response('ok'); }
     const cmd = /^\/?(stat|стат|статистика)(?:@\w+)?\s*([a-zA-Z0-9-]*)/i.exec(text);
     if (cmd) {
       const q = cmd[2];
@@ -198,7 +208,7 @@ async function onUpdate(request, env) {
       await reply('Так бот бачить клієнт: кнопки «Прорахунок кухні» й «Написати менеджеру» внизу, під полем вводу.', { reply_markup: mainKb });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні', { reply_markup: startBtns });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта', { reply_markup: startBtns });
     return new Response('ok');
   }
 
@@ -364,7 +374,8 @@ async function kitchenOrder(request, env) {
   let d;
   try { d = JSON.parse(raw); } catch { return json({ ok: false, error: 'bad' }, h); }
   const u = await verifiedUser(d.initData, env.BOT_TOKEN);
-  const phone = clean(d.phone, 30);
+  const ku = u ? await kuGet(env, String(u.id)) : null;
+  const phone = clean(d.phone, 30) || (ku && ku.phone) || '';
   if (!u && phone.replace(/\D/g, '').length < 9) return json({ ok: false, error: 'phone' }, h);
   const rl = `kq:${u ? u.id : request.headers.get('CF-Connecting-IP') || 'x'}`;
   if (await env.M3.get(rl)) return json({ ok: false, error: 'often' }, h);
@@ -373,7 +384,7 @@ async function kitchenOrder(request, env) {
   const name = clean(d.name, 60), comment = clean(d.comment, 500), total = clean(d.total, 60);
   const uid = u && /^[0-9]{1,15}$/.test(String(u.id)) ? String(u.id) : '';
   const nick = u && u.username ? `@${clean(u.username, 40)}` : '';
-  const body = (who) => ['🧮 ЗАЯВКА з конструктора кухні', `Хто: ${who || 'без імені'}`, phone ? `Телефон: ${phone}` : '',
+  const body = (who) => ['🧮 ЗАЯВКА з конструктора кухні', `Хто: ${who || 'без імені'}`, phone ? `Телефон: ${phone}${ku && ku.phone && phone === ku.phone ? ' ✅ підтверджено' : ''}` : '',
     total ? `<b>Орієнтовно: ${total}</b>` : '', '—', ...lines, comment ? `Коментар: ${comment}` : ''].filter(Boolean).join('\n');
   let r = await toManager(env, body([uid ? `<a href="tg://user?id=${uid}">${name || clean(u.first_name, 60) || 'клієнт'}</a>` : name, nick].filter(Boolean).join(' ')));
   if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
@@ -396,6 +407,219 @@ async function kitchenOrder(request, env) {
   if (r.ok && uid) {
     await tgApi(env, 'sendMessage', { chat_id: uid, text: `Дякуємо! Ваш розрахунок кухні (орієнтовно ${total}) передано менеджеру. Він напише вам найближчим часом — уточнить розміри й домовиться про замір.`, reply_markup: managerBtn });
   }
+  return json({ ok: !!r.ok }, h);
+}
+
+// ---------- Ціна кухні: рахує лише воркер ----------
+// Сайт не знає собівартості (kitchen-cost.json тут, у воркері). Клієнт підтверджує номер телефону через бота
+// (кнопка «Поділитися номером»), далі FREE_CALCS безкоштовних прорахунків; кожен відкриває сесію SESSION_MS,
+// у якій можна міняти кухню й бачити ціну. Далі — CALC_PRICE грн на картку (секрет CARD), менеджер
+// підтверджує кнопкою в боті, клієнт отримує ще один прорахунок. KV: ku:<id> — { phone, used, credits, until, pay },
+// kphone:<цифри> — id (для «скинути +380…»).
+const FREE_CALCS = 2;
+const CALC_PRICE = 200;
+const SESSION_MS = 2 * 3600e3;
+const KPC = { ...KP, cost: KC };
+
+const kuGet = async (env, id) => ({ phone: '', used: 0, credits: 0, until: 0, ...JSON.parse((await env.M3.get(`ku:${id}`)) || '{}') });
+const kuPut = (env, id, u) => env.M3.put(`ku:${id}`, JSON.stringify(u));
+const kuStatus = (u) => ({
+  phone: u.phone, left: Math.max(0, FREE_CALCS - u.used), free: FREE_CALCS, credits: u.credits,
+  active: u.until > Date.now(), rest: Math.max(0, u.until - Date.now()), pending: !!u.pay, price: CALC_PRICE,
+});
+const kitchenBtn = (text = '🧮 Відкрити конструктор') => ({ inline_keyboard: [[{ text, web_app: { url: KITCHEN_URL } }]] });
+const thousandsK = (r) => `${Math.round(r.low / 1000)}–${Math.round(r.high / 1000)} тис. грн`;
+const whoK = (tgUser, phone) => [
+  `<a href="tg://user?id=${tgUser.id}">${esc(clean([tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '), 60) || 'клієнт')}</a>`,
+  tgUser.username ? `@${esc(clean(tgUser.username, 40))}` : '', phone ? esc(phone) : '',
+].filter(Boolean).join(' ');
+
+/** Конфігурація кухні від клієнта — лише потрібні поля й розумні межі. */
+function kitchenCfg(c) {
+  if (!c || typeof c !== 'object') return null;
+  const mods = (a) => (Array.isArray(a) ? a.slice(0, 40) : []).map((m) => ({
+    type: clean(m && m.type, 20), w: Math.min(3000, Math.max(0, +m.w || 0)), f: Math.min(1000, Math.max(0, +m.f || 0)) || undefined,
+  }));
+  const s = (v) => clean(v, 20);
+  const o = c.options && typeof c.options === 'object' ? c.options : {};
+  return {
+    lower: mods(c.lower), upper: mods(c.upper), facade: s(c.facade), hardware: s(c.hardware), drawers: s(c.drawers),
+    handles: s(c.handles), worktop: s(c.worktop), cornice: s(c.cornice), upperMode: s(c.upperMode),
+    roomH: +c.roomH || 2700, upperH: +c.upperH || 720,
+    options: Object.fromEntries(Object.keys(KP.options || {}).map((k) => [k, !!o[k]])),
+  };
+}
+
+/** Ціна + вилки для кнопок вибору (фасади, фурнітура, ящики) — все з сервера. */
+function kitchenQuote(cfg) {
+  const r = estimate(cfg, KPC);
+  const range = (over) => { const e = estimate(cfg, KPC, over); return { low: e.low, high: e.high }; };
+  const chips = {};
+  for (const [key, list] of [['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers]]) {
+    chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
+  }
+  return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
+}
+
+async function kitchenPrice(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  if (request.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
+  const h = { ...cors(origin), 'Cache-Control': 'no-store' };
+  const raw = await request.text();
+  if (raw.length > 60000) return json({ ok: false, error: 'big' }, h);
+  let d;
+  try { d = JSON.parse(raw); } catch { return json({ ok: false, error: 'bad' }, h); }
+  const tgUser = await verifiedUser(d.initData, env.BOT_TOKEN);
+  if (!tgUser) return json({ ok: false, error: 'tg' }, h);
+  const id = String(tgUser.id);
+  const u = await kuGet(env, id);
+  const st = () => json({ ok: true, ...kuStatus(u) }, h);
+  if (d.action === 'status') return st();
+  if (!u.phone) return json({ ok: false, error: 'phone', ...kuStatus(u) }, h);
+
+  if (d.action === 'price') {
+    const cfg = kitchenCfg(d.cfg);
+    if (!cfg || !cfg.lower.length) return json({ ok: false, error: 'empty' }, h);
+    let started = '';
+    if (!(u.until > Date.now())) {
+      if (!d.start) return json({ ok: false, error: 'locked', ...kuStatus(u) }, h);
+      if (u.used < FREE_CALCS) { u.used++; started = `безкоштовний ${u.used} з ${FREE_CALCS}`; }
+      else if (u.credits > 0) { u.credits--; u.paid = (u.paid || 0) + 1; started = `оплачений (${CALC_PRICE} грн)`; }
+      else return json({ ok: false, error: 'pay', ...kuStatus(u) }, h);
+      u.until = Date.now() + SESSION_MS;
+      await kuPut(env, id, u);
+    }
+    let q;
+    try { q = kitchenQuote(cfg); } catch (e) { console.log(JSON.stringify({ kprice: 'fail', e: String(e) })); return json({ ok: false, error: 'calc' }, h); }
+    if (started) {
+      const lens = clean(d.walls, 40);
+      await toManager(env, [`🧮 Прорахунок кухні — ${started}`, `Хто: ${whoK(tgUser, u.phone)}`, lens ? `Стіни: ${esc(lens)} мм` : '',
+        `<b>${thousandsK(q)}</b>`].filter(Boolean).join('\n'), true);
+    }
+    return json({ ok: true, ...q, ...kuStatus(u) }, h);
+  }
+
+  if (d.action === 'pay') {
+    if (u.until > Date.now() || u.credits > 0) return st();
+    if (!env.CARD) return json({ ok: false, error: 'card' }, h);
+    if (!u.pay || Date.now() - u.pay.ts > 3 * 86400e3) {
+      u.pay = { code: String(1000 + Math.floor(Math.random() * 9000)), ts: Date.now() };
+      await kuPut(env, id, u);
+      const code = u.pay.code;
+      await tgApi(env, 'sendMessage', {
+        chat_id: env.CHAT_ID, parse_mode: 'HTML',
+        text: [`💳 Клієнт хоче ще один прорахунок кухні (${CALC_PRICE} грн)`, `Хто: ${whoK(tgUser, u.phone)}`, `Код у коментарі до переказу: <b>${code}</b>`,
+          '', 'Перевірте надходження на картку й натисніть кнопку.'].join('\n'),
+        reply_markup: { inline_keyboard: [[{ text: '✅ Оплату отримано', callback_data: `kp:ok:${id}:${code}` }, { text: '❌ Не надійшло', callback_data: `kp:no:${id}:${code}` }]] },
+      });
+    }
+    const r = await tgApi(env, 'sendMessage', {
+      chat_id: id, parse_mode: 'HTML',
+      text: [`Безкоштовні прорахунки (${FREE_CALCS}) вже використано. Наступний — <b>${CALC_PRICE} грн</b>.`, '',
+        `Картка: <code>${esc(env.CARD)}</code>`, `Коментар до переказу: <b>${u.pay.code}</b>`, '',
+        'Після переказу менеджер підтвердить оплату — і ціна відкриється в конструкторі. Ми напишемо сюди.'].join('\n'),
+      reply_markup: managerBtn,
+    });
+    return json({ ok: !!r.ok, error: r.ok ? '' : 'chat', ...kuStatus(u) }, h);
+  }
+  return json({ ok: false, error: 'bad' }, h);
+}
+
+/** Менеджер натиснув «Оплату отримано» / «Не надійшло». */
+async function onPayButton(env, cq) {
+  const answer = (text) => tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id, text });
+  if (String(cq.from.id) !== String(env.CHAT_ID)) return answer('');
+  const m = /^kp:(ok|no):(\d{1,15}):(\d{4})$/.exec(cq.data || '');
+  if (!m) return answer('');
+  const [, act, id, code] = m;
+  const u = await kuGet(env, id);
+  const mark = (t) => cq.message && tgApi(env, 'editMessageText', {
+    chat_id: cq.message.chat.id, message_id: cq.message.message_id, parse_mode: 'HTML',
+    text: `${esc(cq.message.text || '')}\n\n${t}`, reply_markup: { inline_keyboard: [] },
+  });
+  if (!u.pay || u.pay.code !== code) { await mark('— вже оброблено'); return answer('Вже оброблено'); }
+  delete u.pay;
+  if (act === 'ok') {
+    u.credits++;
+    await kuPut(env, id, u);
+    await tgApi(env, 'sendMessage', { chat_id: id, text: 'Оплату підтверджено ✅\n\nВідкрийте конструктор і натисніть «Прорахувати» — ціна відкриється на 2 години, можна міняти кухню й дивитися, як змінюється ціна.', reply_markup: kitchenBtn() });
+    await mark('✅ Підтверджено — клієнту відкрито прорахунок');
+    return answer('Підтверджено');
+  }
+  await kuPut(env, id, u);
+  await tgApi(env, 'sendMessage', { chat_id: id, text: 'Оплату поки що не знайшли. Якщо ви вже переказали — напишіть менеджеру, розберемося.', reply_markup: managerBtn });
+  await mark('❌ Не надійшло');
+  return answer('Клієнту написано');
+}
+
+/** Клієнт поділився номером через кнопку Telegram — приймаємо лише власний контакт. */
+async function onContact(env, m) {
+  const c = m.contact;
+  if (!c || String(c.user_id) !== String(m.from.id)) {
+    await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: 'Потрібен саме ваш номер — натисніть «📱 Підтвердити номер» у конструкторі.' });
+    return;
+  }
+  const digits = String(c.phone_number || '').replace(/\D/g, '').slice(0, 15);
+  if (digits.length < 9) return;
+  const id = String(m.from.id);
+  const u = await kuGet(env, id);
+  const fresh = !u.phone;
+  u.phone = `+${digits}`;
+  await kuPut(env, id, u);
+  await env.M3.put(`kphone:${digits}`, id);
+  await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `✅ Номер ${u.phone} підтверджено. Повертайтеся в конструктор — можна рахувати.`, reply_markup: kitchenBtn('🧮 Повернутися в конструктор') });
+  if (fresh) await toManager(env, `📱 Новий клієнт конструктора кухні\nХто: ${whoK(m.from, u.phone)}`, true);
+}
+
+/** Менеджер: «скинути» — свої ліміти (для перевірки), «скинути +380…» — ліміти клієнта. */
+async function resetLimits(env, from, arg) {
+  let id = String(from.id);
+  const digits = String(arg || '').replace(/\D/g, '');
+  if (digits) {
+    id = await env.M3.get(`kphone:${digits}`) || await env.M3.get(`kphone:38${digits}`) || '';
+    if (!id) return `Клієнта з номером ${esc(arg)} не знайдено.`;
+  }
+  const u = await kuGet(env, id);
+  Object.assign(u, { used: 0, credits: 0, until: 0 });
+  delete u.pay;
+  await kuPut(env, id, u);
+  return `Ліміти скинуто${digits ? ` для ${esc(u.phone || arg)}` : ' (ваші)'}: знову ${FREE_CALCS} безкоштовні прорахунки.`;
+}
+
+// ---------- PDF прорахунку кухні: клієнту в чат з ботом (і копія менеджеру) ----------
+// Тіло: перший рядок — JSON { initData }, далі байти PDF. Лише під час відкритої сесії прорахунку.
+async function kitchenPdf(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  if (request.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
+  const h = { ...cors(origin), 'Cache-Control': 'no-store' };
+  const buf = new Uint8Array(await request.arrayBuffer());
+  const nl = buf.indexOf(10);
+  if (nl < 0 || nl > 8192 || buf.length > 12 * 1024 * 1024) return json({ ok: false, error: 'bad' }, h);
+  let head;
+  try { head = JSON.parse(new TextDecoder().decode(buf.subarray(0, nl))); } catch { return json({ ok: false, error: 'bad' }, h); }
+  const tgUser = await verifiedUser(head.initData, env.BOT_TOKEN);
+  if (!tgUser) return json({ ok: false, error: 'tg' }, h);
+  const id = String(tgUser.id);
+  const u = await kuGet(env, id);
+  if (!(u.until > Date.now())) return json({ ok: false, error: 'locked' }, h);
+  const pdf = buf.subarray(nl + 1);
+  if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') return json({ ok: false, error: 'bad' }, h);
+  const rl = `kpdf:${id}`;
+  if (await env.M3.get(rl)) return json({ ok: false, error: 'often' }, h);
+  await env.M3.put(rl, '1', { expirationTtl: 60 });
+  const send = (chat, caption, quiet = false) => {
+    const fd = new FormData();
+    fd.append('chat_id', chat);
+    if (quiet) fd.append('disable_notification', 'true');
+    fd.append('caption', caption);
+    fd.append('parse_mode', 'HTML');
+    fd.append('document', new Blob([pdf], { type: 'application/pdf' }), 'Прорахунок кухні М3.pdf');
+    return fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch(() => ({ ok: false }));
+  };
+  const r = await send(id, 'Ваш прорахунок кухні від М3 Меблі. Ціна орієнтовна — точну менеджер порахує після заміру.');
+  await send(String(env.CHAT_ID), `📄 PDF прорахунку кухні\nХто: ${whoK(tgUser, u.phone)}`, true);
   return json({ ok: !!r.ok }, h);
 }
 
@@ -444,6 +668,8 @@ export default {
     if (path === '/drillkey' && request.method === 'POST') return drillKey(request, env);
     if (path === '/sheetpdf' && request.method === 'POST') return sheetPdf(request, env);
     if (path === '/kitchen' && request.method === 'POST') return kitchenOrder(request, env);
+    if (path === '/kprice') return kitchenPrice(request, env);
+    if (path === '/kpdf') return kitchenPdf(request, env);
     return onEvent(request, env);
   },
   async scheduled(event, env, ctx) {

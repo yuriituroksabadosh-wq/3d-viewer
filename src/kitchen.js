@@ -1,8 +1,10 @@
 // Конструктор кухні: клієнт збирає кухню з модулів, бачить схему (спереду / зверху), орієнтовну ціну
-// й надсилає заявку менеджеру в бот.
+// й надсилає заявку менеджеру в бот. Ціну рахує воркер (/kprice): сайт собівартості не знає. Щоб побачити ціну —
+// підтвердити номер через бота; 2 прорахунки безкоштовно, далі — оплата на картку з підтвердженням менеджером.
 import P from './kitchen-prices.json';
-import { estimate, autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
+import { autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
 import { NOTIFY_URL } from './notify.js';
+import { pdfFromCanvases } from './pdf-jpeg.js';
 
 const $ = (id) => document.getElementById(id);
 const tg = window.Telegram?.WebApp;
@@ -382,22 +384,210 @@ function scheme() {
       : `Низ і пенали: ${lay.lowerEnd} з ${lay.cap} мм${freeL ? ` · вільно ${freeL} мм` : ' · рівно в розмір'}`;
 }
 
-// ---------- Ціна ----------
+// ---------- Ціна (з воркера) ----------
+const BOT_URL = 'https://t.me/m3_prodject_bot';
+const Q = { st: null, res: null, key: '', until: 0, busy: false, err: '' };
+const say = (t) => (tg?.showAlert && inTg ? tg.showAlert(t) : alert(t));
+const ask = (t) => new Promise((ok) => (tg?.showConfirm && inTg ? tg.showConfirm(t, ok) : ok(confirm(t))));
+const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
+}).then((x) => x.json());
+const cfgOf = () => ({
+  lower: S.lower, upper: S.upper, facade: S.facade, hardware: S.hardware, drawers: S.drawers, handles: S.handles, worktop: S.worktop,
+  cornice: S.cornice, options: S.options, roomH: S.roomH, upperMode: S.upperMode, upperH: S.upperH,
+});
+const active = () => Q.until > Date.now();
+const shown = () => active() && Q.res;
+const takeStatus = (st) => { if (st && 'left' in st) { Q.st = st; Q.until = st.active ? Date.now() + st.rest : 0; } };
+const restText = () => { const m = Math.max(1, Math.round((Q.until - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} год ${m % 60} хв` : `${m} хв`; };
+let qTimer = 0;
+
+async function quote(start = false) {
+  if (start) {
+    const st = Q.st;
+    const t = st.left > 0
+      ? `Це безкоштовний прорахунок ${st.free - st.left + 1} з ${st.free}. Ціна буде відкрита 2 години — можна міняти кухню й дивитися, як змінюється ціна. Далі кожен прорахунок — ${st.price} грн. Рахуємо?`
+      : `Використати оплачений прорахунок? Ціна буде відкрита 2 години.`;
+    if (!await ask(t)) return;
+  }
+  const key = JSON.stringify(cfgOf());
+  Q.busy = true;
+  Q.err = '';
+  gate();
+  try {
+    const r = await api('/kprice', { action: 'price', start, cfg: cfgOf(), walls: lens().join(' + ') });
+    takeStatus(r);
+    if (r.ok) Q.res = r; else { Q.err = r.error; if (r.error !== 'empty') Q.res = null; }
+  } catch { Q.err = 'net'; }
+  Q.key = key;
+  Q.busy = false;
+  render();
+}
+async function loadStatus() {
+  try { const r = await api('/kprice', { action: 'status' }); takeStatus(r); Q.err = r.ok ? '' : r.error; } catch { Q.err = 'net'; }
+  render();
+}
+async function pollStatus(done, n, ms) {
+  for (let i = 0; i < n; i++) {
+    await new Promise((ok) => setTimeout(ok, ms));
+    if (document.hidden) continue;
+    await loadStatus();
+    if (Q.st && done(Q.st)) return;
+  }
+}
+function askPhone() {
+  if (!tg.requestContact) { say('Оновіть Telegram — у цій версії немає кнопки «Поділитися номером». Або надішліть свій контакт боту.'); return; }
+  tg.requestContact((ok) => { if (ok) pollStatus((st) => !!st.phone, 20, 1500); });
+}
+async function pay() {
+  Q.busy = true;
+  gate();
+  let r = null;
+  try { r = await api('/kprice', { action: 'pay' }); takeStatus(r); } catch { /* мережа */ }
+  Q.busy = false;
+  render();
+  if (!r || !r.ok) { say(r && r.error === 'card' ? 'Оплата тимчасово недоступна — напишіть менеджеру @turok_yura.' : 'Не вдалося надіслати реквізити. Напишіть менеджеру @turok_yura.'); return; }
+  if (!active() && !(Q.st && Q.st.credits > 0)) {
+    say('Реквізити для оплати надіслали вам у чат з ботом. Після підтвердження менеджером ціна відкриється тут.');
+    pollStatus((st) => st.credits > 0 || st.active, 120, 15000);
+  }
+}
+
+/** Кнопка в нижній панелі: підтвердити номер / прорахувати / оплатити — або сама ціна. */
+function gate() {
+  const b = $('gate'), pr = $('price'), cap = $('price-cap'), lim = $('limit');
+  const st = Q.st;
+  let label = '', act = null, capT = 'Орієнтовно';
+  if (!inTg) { label = 'Ціна — в Telegram-боті'; capT = 'Ціну показуємо в боті М3'; act = () => window.open(BOT_URL, '_blank'); }
+  else if (!st) { label = Q.err ? 'Ще раз' : 'Зачекайте…'; capT = Q.err ? 'Немає зв\'язку' : 'Орієнтовно'; act = Q.err ? loadStatus : null; }
+  else if (!st.phone) { label = '📱 Підтвердити номер'; capT = 'Щоб побачити ціну'; act = askPhone; }
+  else if (active()) { label = Q.res ? '' : 'Прорахувати'; act = () => quote(); }
+  else if (st.left > 0) { label = 'Прорахувати'; capT = `Безкоштовно · ${st.left} з ${st.free}`; act = () => quote(true); }
+  else if (st.credits > 0) { label = 'Прорахувати'; capT = 'Оплачено'; act = () => quote(true); }
+  else if (st.pending) { label = 'Перевірити оплату'; capT = 'Чекаємо підтвердження'; act = loadStatus; }
+  else { label = `Ціна · ${st.price} грн`; capT = 'Безкоштовні використано'; act = pay; }
+  if (Q.busy && label) { label = 'Зачекайте…'; act = null; }
+  const on = shown();
+  pr.hidden = !on && !!label;
+  pr.textContent = on ? thousands(Q.res) : '—';
+  b.hidden = on || !label;
+  b.textContent = label;
+  b.disabled = !act;
+  b.onclick = act;
+  cap.textContent = on ? `Орієнтовно · ще ${restText()}` : capT;
+  // Попередження про ліміт — завжди на виду
+  const free = st ? st.free : 2, cost = st ? st.price : 200;
+  lim.textContent = !inTg
+    ? 'Ціну рахуємо в Telegram-боті М3: підтвердіть номер, і перші 2 прорахунки — безкоштовно.'
+    : st && st.phone && !st.left && !active() && st.credits > 0
+      ? 'Оплату підтверджено ✅ Натисніть «Прорахувати» — ціна відкриється на 2 години.'
+    : st && st.phone && !st.left && !active() && st.pending
+      ? 'Реквізити надіслано в чат з ботом. Щойно менеджер підтвердить оплату — ціна відкриється тут.'
+    : st && st.phone && !st.left && !active()
+      ? `Безкоштовні прорахунки (${free}) використано. Наступний — ${cost} грн: натисніть «Ціна · ${cost} грн», реквізити прийдуть у чат з ботом.`
+      : `⚠️ ${free} прорахунки безкоштовно, далі — ${cost} грн за прорахунок. Кожен відкриває ціну на 2 години: за цей час можна міняти кухню скільки завгодно.${st && st.phone && st.left < free ? ` Залишилось безкоштовних: ${st.left}.` : ''}`;
+}
+
 function price() {
-  const r = estimate(S, P);
-  $('price').textContent = r.total ? thousands(r) : '—';
+  if (active() && !Q.busy && JSON.stringify(cfgOf()) !== Q.key) { clearTimeout(qTimer); qTimer = setTimeout(() => quote(), 500); }
   const box = $('lines');
   box.innerHTML = '';
-  for (const l of r.lines) {
-    const d = document.createElement('div');
-    d.className = 'k-line';
-    d.innerHTML = '<span></span><b></b>';
-    d.firstChild.textContent = l.name;
-    d.lastChild.textContent = `${money(Math.round(l.sum / 100) * 100)} грн`;
-    box.append(d);
+  if (shown()) {
+    for (const l of Q.res.lines) {
+      const d = document.createElement('div');
+      d.className = 'k-line';
+      d.innerHTML = '<span></span><b></b>';
+      d.firstChild.textContent = l.name;
+      d.lastChild.textContent = `${money(l.sum)} грн`;
+      box.append(d);
+    }
+  } else {
+    const p = document.createElement('p');
+    p.className = 'k-empty';
+    p.textContent = 'Розбивку ціни покажемо після прорахунку.';
+    box.append(p);
   }
-  return r;
+  $('pdf').hidden = !shown();
+  gate();
 }
+const chipSub = (key, k) => (shown() && Q.res.chips?.[key]?.[k] ? thousands(Q.res.chips[key][k]) : '');
+
+// Сесія закінчилась — ховаємо ціну
+setInterval(() => { if (Q.until && !active() && Q.res) { Q.res = null; Q.until = 0; loadStatus(); } else if (shown()) gate(); }, 30000);
+
+// ---------- PDF: схема + ціна → клієнту в чат з ботом ----------
+async function svgImage(draw) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  draw(svg, layout(S, P, S.shape, lens()));
+  const vb = (svg.getAttribute('viewBox') || '0 0 100 100').split(/\s+/).map(Number);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.setAttribute('width', vb[2]);
+  svg.setAttribute('height', vb[3]);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  const img = new Image();
+  try { await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; }); } finally { URL.revokeObjectURL(url); }
+  return { img, ratio: vb[3] / vb[2] };
+}
+async function pdfPage() {
+  const W = 1240, H = 1754, M = 70; // A4 при 150 dpi
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const font = (w, s) => `${w} ${s}px Manrope, Arial, sans-serif`;
+  const text = (t, px, py, w = 400, s = 24, col = '#2b2620', align = 'left') => { x.font = font(w, s); x.fillStyle = col; x.textAlign = align; x.fillText(t, px, py); };
+  const wrap = (t, px, py, maxW, s = 22, col = '#4a4237', lh = 1.4) => {
+    x.font = font(400, s); x.fillStyle = col; x.textAlign = 'left';
+    let line = '';
+    for (const wd of String(t).split(' ')) {
+      const test = line ? `${line} ${wd}` : wd;
+      if (x.measureText(test).width > maxW && line) { x.fillText(line, px, py); py += s * lh; line = wd; } else line = test;
+    }
+    if (line) { x.fillText(line, px, py); py += s * lh; }
+    return py;
+  };
+  text('М3 Меблі', M, 100, 800, 46, '#a8834c');
+  text('Прорахунок кухні', M, 148, 600, 30);
+  text(new Date().toLocaleDateString('uk-UA'), W - M, 100, 400, 24, '#8a7f6c', 'right');
+  if (Q.st?.phone) text(Q.st.phone, W - M, 140, 400, 24, '#8a7f6c', 'right');
+  let y = 190;
+  const put = async (draw, maxH) => {
+    const { img, ratio } = await svgImage(draw);
+    let w = W - 2 * M, h = w * ratio;
+    if (h > maxH) { h = maxH; w = h / ratio; }
+    x.drawImage(img, (W - w) / 2, y, w, h);
+    y += h + 24;
+  };
+  await put(frontView, 560);
+  await put(topView, 230);
+  x.fillStyle = '#f3ece0'; x.fillRect(M, y, W - 2 * M, 84);
+  text('Орієнтовно', M + 24, y + 52, 600, 26, '#6b5a43');
+  text(thousands(Q.res), W - M - 24, y + 56, 800, 40, '#2b2620', 'right');
+  y += 120;
+  for (const l of Q.res.lines) {
+    text(l.name, M, y, 400, 24);
+    text(`${money(l.sum)} грн`, W - M, y, 700, 24, '#2b2620', 'right');
+    y += 38;
+  }
+  y += 14;
+  for (const t of summaryLines()) { if (y > H - 170) break; y = wrap(t, M, y, W - 2 * M, 19); }
+  wrap('Ціна орієнтовна: матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.', M, H - 110, W - 2 * M, 18, '#8a7f6c');
+  text('Менеджер: t.me/turok_yura · бот: t.me/m3_prodject_bot', M, H - 40, 400, 18, '#8a7f6c');
+  return c;
+}
+$('pdf').onclick = async () => {
+  const b = $('pdf');
+  b.disabled = true;
+  b.textContent = 'Готуємо PDF…';
+  try {
+    const pdf = await pdfFromCanvases([await pdfPage()], 150);
+    const head = new TextEncoder().encode(`${JSON.stringify({ initData: tg.initData })}\n`);
+    const r = await fetch(`${NOTIFY_URL}/kpdf`, { method: 'POST', body: new Blob([head, pdf]) }).then((z) => z.json());
+    say(r.ok ? 'PDF надіслали вам у чат з ботом 📄' : r.error === 'often' ? 'PDF уже надіслано — спробуйте за хвилину.' : r.error === 'locked' ? 'Час прорахунку минув — зробіть новий.' : 'Не вдалося надіслати PDF.');
+  } catch { say('Не вдалося зробити PDF.'); }
+  b.disabled = false;
+  b.textContent = '📄 Отримати PDF з ціною і схемою';
+};
 
 /**
  * Верх підтягується під низ: над кожним нижнім модулем (крім пеналів) — верхній тієї ж ширини, над варильною —
@@ -471,9 +661,9 @@ function render() {
   if (document.activeElement !== ownInp) ownInp.value = S.upperH;
   for (const row of Object.keys(ROWS)) rowList(row);
   // Фасади й фурнітура — з вилкою ціни цієї кухні
-  chips($('facade'), Object.entries(P.facade).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { facade: k }))]), () => S.facade, (v) => { S.facade = v; });
-  chips($('hardware'), Object.entries(P.hardware).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { hardware: k }))]), () => S.hardware, (v) => { S.hardware = v; });
-  chips($('drawers'), Object.entries(P.cost.drawers).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { drawers: k }))]), () => S.drawers, (v) => { S.drawers = v; });
+  chips($('facade'), Object.entries(P.facade).map(([k, v]) => [k, v.name, chipSub('facade', k)]), () => S.facade, (v) => { S.facade = v; });
+  chips($('hardware'), Object.entries(P.hardware).map(([k, v]) => [k, v.name, chipSub('hardware', k)]), () => S.hardware, (v) => { S.hardware = v; });
+  chips($('drawers'), Object.entries(P.drawers).map(([k, v]) => [k, v.name, chipSub('drawers', k)]), () => S.drawers, (v) => { S.drawers = v; });
   for (const k of ['handles', 'worktop']) chips($(k), Object.entries(P[k]).map(([kk, v]) => [kk, v.name]), () => S[k], (v) => { S[k] = v; });
   const opts = $('options');
   opts.innerHTML = '';
@@ -581,9 +771,9 @@ if (inTg) {
   $('phone-wrap').firstChild.textContent = 'Телефон (необов\'язково — менеджер напише в Telegram)';
 }
 $('send').onclick = () => {
-  const r = estimate(S, P);
-  if (!r.total) { alert('Додайте хоча б один модуль.'); return; }
-  $('sheet-sum').textContent = `Орієнтовно ${thousands(r)}`;
+  if (!S.lower.length) { say('Додайте хоча б один модуль.'); return; }
+  $('sheet-sum').textContent = shown() ? `Орієнтовно ${thousands(Q.res)}` : 'Менеджер порахує ціну й зв\'яжеться з вами.';
+  if (Q.st?.phone && !form.phone.value) form.phone.value = Q.st.phone;
   msg.textContent = '';
   msg.className = 'k-msg';
   sheet.hidden = false;
@@ -603,7 +793,7 @@ function summaryLines() {
     `Висоти: приміщення ${heights(S, P).room}, низ ${heights(S, P).lowTop}, фартух ${P.apron}, верх ${heights(S, P).upH}${heights(S, P).corn ? `, ${heights(S, P).corn.name.toLowerCase()}` : ''}`,
     `Верх: ${list('upper')}`,
     `Фасади: ${P.facade[S.facade]?.name} · Ручки: ${P.handles[S.handles]?.name}`,
-    `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name} · Ящики: ${P.cost.drawers[S.drawers]?.name}`,
+    `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name} · Ящики: ${P.drawers[S.drawers]?.name}`,
     on.length ? `Додатково: ${on.join(', ')}` : '',
     `Зайнято низом: ${lay.lowerEnd} з ${lay.cap} мм${S.lower.some((m) => m.own) || S.upper.some((m) => m.own) ? ' · * — нестандартна ширина' : ''}`,
   ].filter(Boolean);
@@ -618,7 +808,6 @@ form.onsubmit = async (e) => {
     form.phone.focus();
     return;
   }
-  const r = estimate(S, P);
   const btn = $('form-send');
   btn.disabled = true;
   msg.textContent = 'Надсилаємо…';
@@ -633,7 +822,7 @@ form.onsubmit = async (e) => {
         name: form.name.value.trim(),
         phone,
         comment: form.comment.value.trim(),
-        total: `${money(r.low)} – ${money(r.high)} грн`,
+        total: shown() ? `${money(Q.res.low)} – ${money(Q.res.high)} грн` : '',
         lines: summaryLines(),
       }),
     }).then((x) => x.json());
@@ -653,3 +842,4 @@ form.onsubmit = async (e) => {
 };
 
 render();
+if (inTg) loadStatus().then(() => { if (active()) quote(); });
