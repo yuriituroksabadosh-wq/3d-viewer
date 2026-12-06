@@ -191,6 +191,7 @@ async function onUpdate(request, env) {
   if (String(m.from.id) === String(env.CHAT_ID)) {
     const ul = /^\/?(безліміт|unlimited)\s+(.+)$/i.exec(text);
     if (ul) { await reply(await toggleTester(env, ul[2])); return new Response('ok'); }
+    if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
     const rs = /^\/?(скинути|reset)\s*(.*)$/i.exec(text);
     if (rs) { await reply(await resetLimits(env, m.from, rs[2])); return new Response('ok'); }
     const cmd = /^\/?(stat|стат|статистика)(?:@\w+)?\s*([a-zA-Z0-9-]*)/i.exec(text);
@@ -216,7 +217,7 @@ async function onUpdate(request, env) {
       await reply('Так бот бачить клієнт: кнопки «Прорахунок кухні» й «Написати менеджеру» внизу, під полем вводу.', { reply_markup: mainKb });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)', { reply_markup: startBtns });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)', { reply_markup: startBtns });
     return new Response('ok');
   }
 
@@ -497,6 +498,8 @@ async function kitchenPrice(request, env) {
   if (!tgUser) return json({ ok: false, error: 'tg' }, h);
   const id = String(tgUser.id);
   const u = await kuGet(env, id);
+  // Безкоштовний день — як тестер, але не зберігається в ku: (неперелічувана властивість JSON не пише)
+  if (!u.tester && await freeDay(env)) Object.defineProperty(u, 'tester', { value: true, enumerable: false, writable: true });
   const st = () => json({ ok: true, ...kuStatus(u) }, h);
   if (d.action === 'status') return st();
   if (d.action === 'contact') {
@@ -621,6 +624,22 @@ async function toggleTester(env, arg) {
   if (u.tester) delete u.tester; else u.tester = true;
   await kuPut(env, id, u);
   return u.tester ? `♾ ${esc(u.phone)}: прорахунки без ліміту.` : `${esc(u.phone)}: знову звичайні ліміти.`;
+}
+
+/** Кінець сьогоднішнього дня за Києвом, мс. */
+function kyivMidnight(now = Date.now()) {
+  const k = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+  const off = Math.round((k.getTime() - now) / 60000) * 60000;
+  k.setHours(24, 0, 0, 0);
+  return k.getTime() - off;
+}
+/** Безкоштовний день: KV kfree = до коли (мс) усі прорахунки без ліміту й оплати. */
+const freeDay = async (env) => +((await env.M3.get('kfree', { cacheTtl: 30 })) || 0) > Date.now();
+/** Менеджер: «безкоштовно» — до півночі за Києвом усім без оплати; ще раз — вимкнути. */
+async function toggleFreeDay(env) {
+  if (await freeDay(env)) { await env.M3.delete('kfree'); return 'Безкоштовний день вимкнено: знову 2 безкоштовні, далі оплата.'; }
+  await env.M3.put('kfree', String(kyivMidnight()));
+  return '🎁 До кінця дня прорахунки всім без оплати й без ліміту. Вимкнути — «безкоштовно» ще раз.';
 }
 
 /** Менеджер: «скинути» — свої ліміти (для перевірки), «скинути +380…» — ліміти клієнта. */
