@@ -51,6 +51,12 @@ const when = (ms) => new Date(ms).toLocaleString('uk-UA', { timeZone: 'Europe/Ky
 
 /** Перевірка підпису Telegram WebApp initData. Повертає користувача або null. */
 async function verifiedUser(initData, botToken) {
+  const params = await verifiedParams(initData, botToken);
+  if (!params) return null;
+  try { return JSON.parse(params.get('user') || 'null'); } catch { return null; }
+}
+/** Підписаний Telegram рядок (initData або відповідь requestContact) → параметри або null. Не старіше доби. */
+async function verifiedParams(initData, botToken) {
   if (!initData || typeof initData !== 'string' || initData.length > 4096) return null;
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');
@@ -69,7 +75,7 @@ async function verifiedUser(initData, botToken) {
   // Не старіше доби
   const authDate = Number(params.get('auth_date') || 0);
   if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
-  try { return JSON.parse(params.get('user') || 'null'); } catch { return null; }
+  return params;
 }
 
 const tgApi = (env, method, body) => fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
@@ -436,7 +442,7 @@ const CALC_PRICE = 200;
 const SESSION_MS = 2 * 3600e3;
 const KPC = { ...KP, cost: KC };
 
-const kuGet = async (env, id) => ({ phone: '', used: 0, credits: 0, until: 0, ...JSON.parse((await env.M3.get(`ku:${id}`)) || '{}') });
+const kuGet = async (env, id) => ({ phone: '', used: 0, credits: 0, until: 0, ...JSON.parse((await env.M3.get(`ku:${id}`, { cacheTtl: 30 })) || '{}') });
 const kuPut = (env, id, u) => env.M3.put(`ku:${id}`, JSON.stringify(u));
 const kuStatus = (u) => ({
   phone: u.phone, left: Math.max(0, FREE_CALCS - u.used), free: FREE_CALCS, credits: u.credits,
@@ -491,6 +497,15 @@ async function kitchenPrice(request, env) {
   const u = await kuGet(env, id);
   const st = () => json({ ok: true, ...kuStatus(u) }, h);
   if (d.action === 'status') return st();
+  if (d.action === 'contact') {
+    const p = await verifiedParams(d.contact, env.BOT_TOKEN);
+    let c = null;
+    try { c = p && JSON.parse(p.get('contact') || 'null'); } catch { c = null; }
+    if (!c || String(c.user_id) !== id) return json({ ok: false, error: 'contact', ...kuStatus(u) }, h);
+    const nu = await savePhone(env, tgUser, c.phone_number);
+    if (nu) Object.assign(u, nu);
+    return st();
+  }
   if (!u.phone) return json({ ok: false, error: 'phone', ...kuStatus(u) }, h);
 
   if (d.action === 'price') {
@@ -575,16 +590,23 @@ async function onContact(env, m) {
     await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: 'Потрібен саме ваш номер — натисніть «📱 Підтвердити номер» у конструкторі.' });
     return;
   }
-  const digits = String(c.phone_number || '').replace(/\D/g, '').slice(0, 15);
-  if (digits.length < 9) return;
-  const id = String(m.from.id);
+  const u = await savePhone(env, m.from, c.phone_number);
+  if (!u) return;
+  await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `✅ Номер ${u.phone} підтверджено. Повертайтеся в конструктор — можна рахувати.`, reply_markup: kitchenBtn('🧮 Повернутися в конструктор') });
+}
+/** Записати підтверджений номер; менеджеру — один раз, коли клієнт новий. */
+async function savePhone(env, from, phone) {
+  const digits = String(phone || '').replace(/\D/g, '').slice(0, 15);
+  if (digits.length < 9) return null;
+  const id = String(from.id);
   const u = await kuGet(env, id);
   const fresh = !u.phone;
+  if (u.phone === `+${digits}`) return u;
   u.phone = `+${digits}`;
   await kuPut(env, id, u);
   await env.M3.put(`kphone:${digits}`, id);
-  await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `✅ Номер ${u.phone} підтверджено. Повертайтеся в конструктор — можна рахувати.`, reply_markup: kitchenBtn('🧮 Повернутися в конструктор') });
-  if (fresh) await toManager(env, `📱 Новий клієнт конструктора кухні\nХто: ${whoK(m.from, u.phone)}`, true);
+  if (fresh) await toManager(env, `📱 Новий клієнт конструктора кухні\nХто: ${whoK(from, u.phone)}`, true);
+  return u;
 }
 
 /** Менеджер: «скинути» — свої ліміти (для перевірки), «скинути +380…» — ліміти клієнта. */

@@ -438,8 +438,19 @@ async function pollStatus(done, n, ms) {
 }
 function askPhone() {
   if (!tg.requestContact) { say('Оновіть Telegram — у цій версії немає кнопки «Поділитися номером». Або надішліть свій контакт боту.'); return; }
-  tg.requestContact((ok) => { if (ok) pollStatus((st) => !!st.phone, 20, 1500); });
+  tg.requestContact(async (ok, resp) => {
+    if (!ok) return;
+    Q.phoneAsked = true;
+    gate();
+    // Підписаний контакт — одразу воркеру (бот теж отримає його, але сховище між регіонами оновлюється із затримкою)
+    if (resp && typeof resp.response === 'string') {
+      try { const r = await api('/kprice', { action: 'contact', contact: resp.response }); takeStatus(r); render(); } catch { /* перевіримо нижче */ }
+    }
+    if (!Q.st?.phone) pollStatus((st) => !!st.phone, 40, 2500);
+  });
 }
+// Повернулися в конструктор (з чату з ботом) — оновити статус
+document.addEventListener('visibilitychange', () => { if (!document.hidden && inTg && !Q.busy) loadStatus(); });
 async function pay() {
   Q.busy = true;
   gate();
@@ -461,6 +472,7 @@ function gate() {
   let label = '', act = null, capT = 'Орієнтовно';
   if (!inTg) { label = 'Ціна — в Telegram-боті'; capT = 'Ціну показуємо в боті М3'; act = () => window.open(BOT_URL, '_blank'); }
   else if (!st) { label = Q.err ? 'Ще раз' : 'Зачекайте…'; capT = Q.err ? 'Немає зв\'язку' : 'Орієнтовно'; act = Q.err ? loadStatus : null; }
+  else if (!st.phone && Q.phoneAsked) { label = 'Перевірити номер'; capT = 'Номер надіслано — перевіряємо'; act = loadStatus; }
   else if (!st.phone) { label = '📱 Підтвердити номер'; capT = 'Щоб побачити ціну'; act = askPhone; }
   else if (active()) { label = Q.res ? '' : 'Прорахувати'; act = () => quote(); }
   else if (st.left > 0) { label = 'Прорахувати'; capT = `Безкоштовно · ${st.left} з ${st.free}`; act = () => quote(true); }
