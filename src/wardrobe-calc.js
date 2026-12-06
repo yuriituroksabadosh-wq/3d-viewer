@@ -78,8 +78,18 @@ export function layoutW(c) {
 }
 
 /** Двері-купе: кількість і розмір (перехлест 30 мм); завжди на всю висоту — антресоль за ними. */
+/** Скільки дверей купе можна поставити: ширина дверей 500–1200 мм (з заходженням 30). */
+export function kupeDoorRange(Wi) {
+  const wOf = (n) => (Wi + 30 * (n - 1)) / n;
+  const ns = [];
+  for (let n = 2; n <= 6; n++) if (wOf(n) >= 500 && wOf(n) <= 1200) ns.push(n);
+  const auto = Math.min(6, Math.max(2, Math.ceil(Wi / 1000)));
+  return { ns: ns.length ? ns : [auto], auto };
+}
 export function kupeDoors(c, lay = layoutW(c)) {
-  const n = Math.min(6, Math.max(2, Math.ceil(lay.Wi / 1000)));
+  const { ns, auto } = kupeDoorRange(lay.Wi);
+  const want = Math.round(+c.doorsN || 0);
+  const n = ns.includes(want) ? want : ns.includes(auto) ? auto : ns[0];
   return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
 }
 

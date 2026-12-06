@@ -511,7 +511,7 @@ function wardrobeCfg(c) {
     type: c.type === 'swing' ? 'swing' : 'kupe', mount: c.mount === 'niche' ? 'niche' : 'free',
     W: num(c.W, 800, 4800, 2400), H: num(c.H, 1800, 3000, 2600), D: num(c.D, 350, 800, 600),
     antresol: c.antresol === true ? 450 : Math.min(800, Math.max(0, Math.round(+c.antresol || 0))), antSecs: Math.min(6, Math.max(0, Math.round(+c.antSecs || 0))), sidesF: !!c.sidesF,
-    frame: ['f18', 'f70'].includes(c.frame) ? c.frame : 'none', frameW: Math.min(300, Math.max(70, Math.round(+c.frameW || 70))), led: !!c.led, profile: s(c.profile), facade: s(c.facade), hardware: s(c.hardware),
+    frame: ['f18', 'f70'].includes(c.frame) ? c.frame : 'none', frameW: Math.min(300, Math.max(70, Math.round(+c.frameW || 70))), led: !!c.led, profile: s(c.profile), doorsN: Math.min(6, Math.max(0, Math.round(+c.doorsN || 0))), facade: s(c.facade), hardware: s(c.hardware),
     sections: (Array.isArray(c.sections) ? c.sections.slice(0, 8) : []).map((x) => ({ type: s(x && x.type), w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '' })),
     fills: (Array.isArray(c.fills) ? c.fills.slice(0, 6) : []).map((x) => s(x)),
   };

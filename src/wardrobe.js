@@ -3,7 +3,7 @@
 // номер через бота, 2 безкоштовні прорахунки (окремо від кухні), далі оплата; PDF і заявка менеджеру.
 import P from './wardrobe-prices.json';
 import KP from './kitchen-prices.json';
-import { layoutW, swingDoors, kupeDoors, autofillW } from './wardrobe-calc.js';
+import { layoutW, swingDoors, kupeDoors, kupeDoorRange, autofillW } from './wardrobe-calc.js';
 import { NOTIFY_URL } from './notify.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
 import logoUrl from './assets/logo-m3-full.png';
@@ -14,7 +14,7 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'mid', fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'mid', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
@@ -270,7 +270,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
 }).then((x) => x.json());
 const cfgOf = () => ({
   type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
-  profile: S.profile, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
+  profile: S.profile, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
 });
 const active = () => Q.until > Date.now();
 const shown = () => active() && Q.res;
@@ -510,7 +510,9 @@ function render() {
   $('swing-box').hidden = kupe;
   if (kupe) {
     chips($('profile'), Object.entries(P.profile).map(([k, v]) => [k, v.name, chipSub('profile', k)]), () => S.profile, (k) => { S.profile = k; });
-    const n = kupeDoors(S).n;
+    const lay = layoutW(S), dr = kupeDoorRange(lay.Wi), wOf = (k) => Math.round((lay.Wi + 30 * (k - 1)) / k);
+    chips($('doors-n'), [[0, `Авто · ${kupeDoors({ ...S, doorsN: 0 }, lay).n}`], ...dr.ns.map((k) => [k, `${k} двері`, `по ${wOf(k)} мм`])], () => (dr.ns.includes(S.doorsN) ? S.doorsN : 0), (k) => { S.doorsN = k; });
+    const n = kupeDoors(S, lay).n;
     while (S.fills.length < n) S.fills.push(S.fills.length % 2 ? 'mirror' : 'dsp');
     const box = $('fills');
     box.innerHTML = '';
