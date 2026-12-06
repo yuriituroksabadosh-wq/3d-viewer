@@ -29,6 +29,14 @@ const money = (n) => Math.round(n).toLocaleString('uk-UA').replace(/ /g, ' ');
 const thousands = (r) => `${money(r.low / 1000)}–${money(r.high / 1000)} тис. грн`;
 const clamp = (v, a, b, d) => Math.min(b, Math.max(a, Math.round(+v || d)));
 
+// Рівні профілю для клієнта (перший профіль — той, що ставимо при виборі рівня)
+const TIERS = [
+  { k: 'eco', name: 'Економ', desc: 'проста рамка', ps: ['luxlite', 'ray'] },
+  { k: 'std', name: 'Стандарт', desc: 'найпопулярніший', ps: ['combi', 'compact'] },
+  { k: 'prem', name: 'Преміум', desc: 'тонка рамка, мінімалізм', ps: ['slim', 'quadro'] },
+];
+let profAll = false;
+
 function chips(el, items, get, set) {
   el.innerHTML = '';
   for (const [key, label, sub] of items) {
@@ -512,7 +520,14 @@ function render() {
   $('kupe-box').hidden = !kupe;
   $('swing-box').hidden = kupe;
   if (kupe) {
-    chips($('profile'), Object.entries(P.profile).map(([k, v]) => [k, v.name, chipSub('profile', k)]), () => S.profile, (k) => { S.profile = k; });
+    // Профіль: 3 зрозумілі рівні; повний список Віяра — під «Усі профілі» (відкритий сам, якщо обрано профіль поза рівнями)
+    const tier = TIERS.find((t) => t.ps.includes(S.profile));
+    chips($('tier'), TIERS.map((t) => [t.k, t.name, [t.desc, chipSub('profile', t.ps[0])].filter(Boolean).join(' · ')]), () => tier?.k, (k) => { S.profile = TIERS.find((t) => t.k === k).ps[0]; });
+    const all = profAll || !tier;
+    $('prof-all').textContent = all ? 'Сховати список профілів ▴' : 'Усі профілі ▾';
+    $('prof-all').hidden = !tier;
+    $('profile').hidden = !all;
+    if (all) chips($('profile'), Object.entries(P.profile).map(([k, v]) => [k, v.name, chipSub('profile', k)]), () => S.profile, (k) => { S.profile = k; });
     chips($('pcolor'), Object.entries(P.pcolor).map(([k, v]) => [k, v.name, chipSub('pcolor', k)]), () => S.pcolor, (k) => { S.pcolor = k; });
     chips($('closer'), Object.entries(P.closer).map(([k, v]) => [k, v.name, chipSub('closer', k)]), () => S.closer, (k) => { S.closer = k; });
     const lay = layoutW(S), dr = kupeDoorRange(lay.Wi), wOf = (k) => Math.round((lay.Wi + 30 * (k - 1)) / k);
@@ -554,6 +569,7 @@ $('antH').onchange = () => { S.antresol = clamp($('antH').value, 300, 800, 450);
 $('sidesF').onchange = () => { S.sidesF = $('sidesF').checked; render(); };
 $('frameW').onchange = () => { S.frameW = clamp($('frameW').value, 70, 300, 70); render(); };
 $('led').onchange = () => { S.led = $('led').checked; render(); };
+$('prof-all').onclick = () => { profAll = !profAll; render(); };
 $('auto').onclick = () => {
   if (S.sections.length && !confirm('Замінити секції автоматичним набором під ширину?')) return;
   S.sections = autofillW(S);
