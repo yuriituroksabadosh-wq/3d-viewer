@@ -938,3 +938,19 @@ document.addEventListener('touchstart', (e) => {
   const a = document.activeElement;
   if (numInp(a) && !(e.target instanceof Element && e.target.closest('input, select, textarea, label'))) a.blur();
 }, { passive: true });
+
+// Схема зверху: згорнути / показати; поки вводять число — не липне до верху
+const schemeCard = document.querySelector('.k-scheme-card');
+const schemeMin = (on) => {
+  schemeCard.classList.toggle('min', on);
+  $('scheme-min').textContent = on ? 'Показати схему ▼' : 'Згорнути схему ▲';
+  $('scheme-min').setAttribute('aria-expanded', String(!on));
+};
+schemeMin(localStorage.getItem('m3-scheme-min') === '1');
+$('scheme-min').onclick = () => {
+  const on = !schemeCard.classList.contains('min');
+  schemeMin(on);
+  localStorage.setItem('m3-scheme-min', on ? '1' : '0');
+};
+document.addEventListener('focusin', (e) => { if (numInp(e.target)) schemeCard.classList.add('typing'); });
+document.addEventListener('focusout', (e) => { if (numInp(e.target)) schemeCard.classList.remove('typing'); });
