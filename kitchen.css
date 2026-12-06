@@ -202,3 +202,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-del:disabled { opacity: 0.35; cursor: default; }
 .w-page .k-scheme { height: 300px; }
 @media (min-width: 720px) { .w-page .k-scheme { height: 460px; } }
+/* Шафа: поки вводять число — схема лишається зверху, але менша, і є «Готово» (на iPhone цифрова клавіатура без нього) */
+.w-page .k-scheme-card.typing { position: sticky; }
+.w-page .k-scheme-card.typing .k-scheme { height: 170px; }
+.w-page .k-scheme-card.typing .k-view, .w-page .k-scheme-card.typing .k-min { display: none; }
+.w-page .k-scheme-card.typing.min .k-scheme { display: block; }
+.k-done { display: none; }
+.w-page .k-scheme-card.typing .k-done { display: block; margin: 6px 0 0 auto; padding: 7px 18px; border: 0; border-radius: 10px; background: var(--gold); color: #fff; font-family: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }

@@ -364,7 +364,7 @@ function gate() {
   const ERR = { calc: 'Не вдалося порахувати цю шафу — напишіть менеджеру @turok_yura.', net: 'Немає зв\x27язку з сервером — спробуйте ще раз.', empty: 'Додайте хоча б одну секцію.', locked: 'Час прорахунку минув — натисніть «Прорахувати».', big: 'Забагато даних — приберіть кілька секцій.', tg: 'Відкрийте конструктор кнопкою в боті.' };
   const errT = inTg && st && Q.err && !/^(pay|phone|contact)$/.test(Q.err) && !shown() ? `⚠️ ${ERR[Q.err] || `Помилка: ${Q.err}`} ` : '';
   lim.textContent = errT + (!inTg
-    ? 'Ціну рахуємо в Telegram-боті М3: підтвердіть номер, і перші 2 прорахунки шафи — безкоштовно.'
+    ? `Ціну рахуємо в Telegram-боті М3: підтвердіть номер, і перші 2 прорахунки шафи — безкоштовно. [TG: ${window.Telegram ? 'скрипт є' : 'скрипту нема'} · ${tg?.platform || '—'} · v${tg?.version || '—'} · #${location.hash.length} · ?${location.search.length}]`
     : st && st.phone && !st.left && !active() && st.credits > 0
       ? 'Оплату підтверджено ✅ Натисніть «Прорахувати» — ціна відкриється на 2 години.'
     : st && st.phone && !st.left && !active() && st.pending
@@ -689,7 +689,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && numInp(e.
 document.addEventListener('change', (e) => { if (numInp(e.target)) e.target.blur(); }, true);
 document.addEventListener('touchstart', (e) => {
   const a = document.activeElement;
-  if (numInp(a) && !(e.target instanceof Element && e.target.closest('input, select, textarea, label'))) a.blur();
+  if (numInp(a) && !(e.target instanceof Element && e.target.closest('input, select, textarea, label, .k-done'))) a.blur();
 }, { passive: true });
 const schemeCard = document.querySelector('.k-scheme-card');
 const schemeMin = (on) => {
@@ -705,5 +705,8 @@ $('scheme-min').onclick = () => {
 };
 document.addEventListener('focusin', (e) => { if (numInp(e.target)) schemeCard.classList.add('typing'); });
 document.addEventListener('focusout', (e) => { if (numInp(e.target)) schemeCard.classList.remove('typing'); });
+// «Готово» над схемою: pointerdown без фокусу, щоб поле не втрачало значення до blur
+$('done').addEventListener('pointerdown', (e) => e.preventDefault());
+$('done').onclick = () => { if (numInp(document.activeElement)) document.activeElement.blur(); };
 
 if (NOTIFY_URL) fetch(`${NOTIFY_URL}/kvisit`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg?.initData || '', product: 'w' }), keepalive: true }).catch(() => {});
