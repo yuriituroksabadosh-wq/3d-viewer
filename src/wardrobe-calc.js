@@ -166,10 +166,11 @@ export function estimateW(cfg, P, over = {}) {
       s.drawers += n * C.drawer;
     }
   }
-  // Обрамлення по 3 сторонах (зліва, справа, зверху): панель 18 на всю глибину або планка ≥70 із заворотом
+  // Обрамлення по 3 сторонах (зліва, справа, зверху): 18 — смуга ДСП торцем наперед (RETURN у глибину);
+  // планка ≥70 — та сама смуга RETURN + лицьова планка завширшки fw
   if (lay.fw) {
     const lenH = c.H, lenW = c.W;
-    if (c.frame === 'f18') { cp(lenH, D, 2, e); cp(lenW, D, 1, e); } else { cp(lenH, lay.fw, 2, e); cp(lenW, lay.fw, 1, e); cp(2 * lenH + lenW, RETURN, 1, e); }
+    if (c.frame === 'f18') { cp(lenH, RETURN, 2, e); cp(lenW, RETURN, 1, e); } else { cp(lenH, lay.fw, 2, e); cp(lenW, lay.fw, 1, e); cp(2 * lenH + lenW, RETURN, 1, e); }
     s.misc += C.fixings * 3;
   }
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
