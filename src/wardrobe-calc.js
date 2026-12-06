@@ -1,24 +1,34 @@
 // Розрахунок шафи (купе або розпашна, окремо стояча або в нішу) — спільний для сторінки (схема) і воркера (ціна).
 // Розміри в мм. Осі: x — ширина зліва направо, y — висота від підлоги.
+// Габарит W×H — загальний: разом з обрамленням (зліва, справа, зверху) і фасадними боковинами.
+// Антресоль — окремий модуль зверху основного корпусу, зі своїми дверима.
 
 const T = 18; // ДСП корпусу
 const PLINTH = 70; // цоколь
 const SH_STEP = 350; // крок полиць
+const RETURN = 100; // заворот планки обрамлення для кріплення
 
-/** Двері-купе: кількість і розмір (перехлест 30 мм). */
-export function kupeDoors(c) {
-  const n = Math.min(6, Math.max(2, Math.ceil(c.W / 1000)));
-  const open = c.mount === 'niche' ? c.W : c.W - 2 * T;
-  return { n, w: Math.round((open + 30 * (n - 1)) / n), h: c.H - PLINTH - T - 10 };
-}
+/** Висота антресолі: число (0 / 350 / 450 / 600); стара галочка true = 450. */
+const antOf = (c) => (typeof c.antresol === 'number' ? c.antresol : c.antresol ? 450 : 0);
+/** Ширина обрамлення: 18 — панель 18 мм на всю глибину; планка — від 70 мм. */
+const frameOf = (c) => (c.frame === 'f18' ? 18 : c.frame === 'f70' ? Math.max(70, Math.round(+c.frameW || 70)) : 0);
 
-/** Розклад шафи: секції (x, ширина), полиці, штанги, шухляди, двері. Спільний для схеми й ціни. */
+/** Розклад шафи: модулі, секції, полиці, штанги, шухляди. Спільний для схеми й ціни. */
 export function layoutW(c) {
-  const free = c.mount !== 'niche';
   const kupe = c.type === 'kupe';
-  const Wi = free ? c.W - 2 * T : c.W; // між боковинами (або стінами)
+  const fw = frameOf(c);
+  const sf = c.sidesF ? T : 0; // накладні фасадні боковини
+  const sides = c.mount !== 'niche' || fw > 0 || sf > 0; // свої боковини корпусу (у ніші без обрамлення — стіни)
+  const back = c.mount !== 'niche'; // задня стінка ХДФ (у ніші — стіна)
+  const bx0 = fw + sf; // ліва грань корпусу
+  const BW = c.W - 2 * bx0; // ширина корпусу
+  const topY = c.H - fw; // верх модулів (під верхньою планкою)
+  const antH = Math.min(800, antOf(c));
+  const mainTop = topY - antH; // верх основного корпусу
+  const ix0 = bx0 + (sides ? T : 0); // ліва грань внутрішнього простору
+  const Wi = BW - (sides ? 2 * T : 0);
   const y0 = PLINTH + T; // верх дна
-  const y1 = c.H - T; // низ даху
+  const y1 = mainTop - T; // низ даху основного корпусу
   const Hi = y1 - y0;
   const D = c.D;
   const Dsh = kupe ? D - 100 : D - 20; // глибина полиць (у купе — мінус зона дверей)
@@ -32,22 +42,18 @@ export function layoutW(c) {
   const autoW = autoN ? (clear - fixedSum) / autoN : 0;
   const ws = secs.map((s) => (s.w > 0 ? s.w : autoW));
   const over = Math.round(ws.reduce((a, w) => a + w, 0) - clear);
-  const anTop = c.antresol ? Math.min(500, Math.max(350, Math.round(Hi * 0.18))) : 0; // висота антресолі
-  const yA = y1 - anTop; // низ антресолі (полиця)
-  let x = free ? T : 0;
+  let x = ix0;
   const out = secs.map((s, i) => {
     const w = Math.max(0, ws[i]);
-    const top = c.antresol ? yA - T : y1; // робоча зона секції: y0..top
+    const top = y1;
     const zone = top - y0;
     const sec = { i, type: s.type, x, w, shelves: [], rods: [], drawers: [] };
     const shelf = (y) => sec.shelves.push(Math.round(y));
     const rod = (y) => sec.rods.push(Math.round(y));
-    if (c.antresol) shelf(yA - T);
     const evenShelves = (from, to) => { const k = Math.max(1, Math.floor((to - from) / SH_STEP)); for (let j = 1; j <= k; j++) { const y = from + ((to - from) * j) / (k + 1); if (to - y > 120) shelf(y); } };
+    const hat = (h) => { const ys = top - Math.min(h, zone * 0.2); shelf(ys); return ys; }; // полиця для шапок над штангою
     if (s.type === 'shelves') evenShelves(y0, top);
-    // Під антресоллю штанга кріпиться одразу під її полицею; без антресолі — полиця для шапок над штангою
-    const hat = (h) => { if (c.antresol) return top; const ys = top - Math.min(h, zone * 0.2); shelf(ys); return ys; };
-    if (s.type === 'rod') { const ys = hat(400); rod(ys - 70); }
+    else if (s.type === 'rod') { const ys = hat(400); rod(ys - 70); }
     else if (s.type === 'rod2') { const ys = hat(350); rod(ys - 70); const ym = y0 + (ys - y0) / 2; shelf(ym); rod(ym - 70); }
     else if (s.type === 'rodShelves') { const ys = hat(350); rod(ys - 70); const yb = Math.max(y0 + 700, ys - 1100); shelf(yb); evenShelves(y0, yb); }
     else if (s.type === 'drawers') {
@@ -60,33 +66,37 @@ export function layoutW(c) {
     return sec;
   });
   const parts = out.slice(0, -1).map((s) => s.x + s.w); // ліва грань кожної перегородки
-  return { T, PLINTH, free, kupe, Wi, Hi, y0, y1, yA: c.antresol ? yA : 0, D, Dsh, sections: out, parts, over, clear };
+  return {
+    T, PLINTH, kupe, fw, sf, sides, back, bx0, BW, topY, antH, mainTop, ix0, Wi, Hi, y0, y1, D, Dsh,
+    sections: out, parts, over, clear, free: sides,
+  };
 }
 
-/** Двері розпашної: на секцію 1 (до 600) або 2; при антресолі — окремі верхні. */
+/** Двері-купе: кількість і розмір (перехлест 30 мм); у антресолі — свої двері тієї ж кількості. */
+export function kupeDoors(c, lay = layoutW(c)) {
+  const n = Math.min(6, Math.max(2, Math.ceil(lay.Wi / 1000)));
+  return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.y1 - PLINTH - 10, ay: lay.mainTop + 5, aH: lay.antH ? lay.antH - T - 10 : 0 };
+}
+
+/** Двері розпашної: на секцію 1 (до 600) або 2; антресоль — окремі двері над кожною секцією. Накладні на корпус. */
 export function swingDoors(c, lay = layoutW(c)) {
   const doors = [];
-  const yBot = PLINTH, yTop = c.H;
+  const rows = [[PLINTH, lay.mainTop]];
+  if (lay.antH) rows.push([lay.mainTop, lay.topY]);
   for (const s of lay.sections) {
     const k = s.w > 600 ? 2 : 1;
-    const x0 = s.x - T / 2, w = (s.w + T) / k;
-    const cuts = lay.yA ? [[yBot, lay.yA - T / 2], [lay.yA - T / 2, yTop]] : [[yBot, yTop]];
-    for (const [a, b] of cuts) for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, right: k === 1 ? s.i % 2 === 1 : j === 1 });
-  }
-  // Крайні двері — на всю товщину боковини
-  if (lay.free && doors.length) {
-    for (const d of doors) {
-      if (d.x < T) { d.w += d.x; d.x = 1.5; }
-      if (d.x + d.w > c.W - T) d.w = c.W - 1.5 - d.x;
-    }
+    let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
+    if (s.i === 0) x0 = lay.bx0;
+    if (s.i === lay.sections.length - 1) x1 = lay.bx0 + lay.BW;
+    const w = (x1 - x0) / k;
+    for (const [a, b] of rows) for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? s.i % 2 === 1 : j === 1 });
   }
   return doors;
 }
 
 /** Автонабір секцій під ширину: 1–6 секцій по ~500–900 мм, штанги й полиці чергуються. */
 export function autofillW(c) {
-  const free = c.mount !== 'niche';
-  const Wi = free ? c.W - 2 * T : c.W;
+  const Wi = layoutW({ ...c, sections: [] }).Wi;
   const n = Math.min(6, Math.max(1, Math.round(Wi / 800)));
   const plan = {
     1: ['rodShelves'],
@@ -100,9 +110,9 @@ export function autofillW(c) {
 }
 
 /**
- * Ціна від собівартості (як кухня): корпус по Віяру — плита, крайка, порізка, свердління, ХДФ; двері-купе — профіль за м.п.,
- * ролики, рейки, наповнення (ДСП / дзеркало / лакобель); розпашні — фасади + петлі + ручки; штанги, шухляди, кріплення.
- * Сума × markup. P — { cost, facade, profile, fill, ... } (у воркері cost — з wardrobe-cost.json + viyar з кухні).
+ * Ціна від собівартості (як кухня): корпус і антресоль по Віяру — плита, крайка, порізка, свердління, ХДФ; двері-купе —
+ * профіль за м.п., ролики, рейки, наповнення (ДСП / дзеркало / лакобель); розпашні — фасади + петлі + ручки;
+ * фасадні боковини й обрамлення; штанги, шухляди, кріплення. Сума × markup.
  */
 export function estimateW(cfg, P, over = {}) {
   const c = { ...cfg, ...over };
@@ -112,18 +122,28 @@ export function estimateW(cfg, P, over = {}) {
   const A = (a, b) => (Math.max(0, a) * Math.max(0, b)) / 1e6;
   const L = (a, b) => (2 * (Math.max(0, a) + Math.max(0, b))) / 1000;
   const q = { a: 0, p: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0 };
+  const e = { a: 0, p: 0 }; // боковини й обрамлення (ДСП у декор) — окремим рядком
   const s = { rods: 0, drawers: 0, misc: 0, hinges: 0, handles: 0, legs: 0 };
-  const cp = (a, b, n = 1) => { q.a += n * A(a, b); q.p += n * L(a, b); };
-  const { W, H, D } = c;
-  // Корпус
-  if (lay.free) { cp(H, D, 2); q.holes += 16; }
+  const cp = (a, b, n = 1, t = q) => { t.a += n * A(a, b); t.p += n * L(a, b); };
+  const { D } = c;
+  const Dp = D - (lay.kupe ? 100 : 0);
+  // Основний корпус
+  if (lay.sides) { cp(lay.mainTop, D, 2); q.holes += 16; }
   cp(lay.Wi, D, 2); // дах і дно
   cp(lay.Wi, PLINTH); // цоколь
-  if (lay.free) { q.hdf += A(W, H); q.hdfP += L(W, H); }
-  const nParts = lay.parts.length;
-  cp(lay.Hi, D - (lay.kupe ? 100 : 0), nParts);
-  q.holes += nParts * 8;
-  s.legs += Math.max(2, Math.ceil(W / 600) + 1) * C.leg;
+  if (lay.back) { q.hdf += A(lay.BW, lay.mainTop); q.hdfP += L(lay.BW, lay.mainTop); }
+  cp(lay.Hi, Dp, lay.parts.length);
+  q.holes += lay.parts.length * 8;
+  s.legs += Math.max(2, Math.ceil(lay.BW / 600) + 1) * C.leg;
+  // Антресоль — окремий корпус: боковини, дах, дно, перегородки над перегородками основного, задня
+  if (lay.antH) {
+    if (lay.sides) cp(lay.antH, D, 2);
+    cp(lay.Wi, D, 2);
+    cp(lay.antH - 2 * T, Dp, lay.parts.length);
+    if (lay.back) { q.hdf += A(lay.BW, lay.antH); q.hdfP += L(lay.BW, lay.antH); }
+    q.holes += 16 + lay.parts.length * 4;
+    s.misc += C.fixings * (2 + lay.parts.length);
+  }
   for (const sec of lay.sections) {
     cp(sec.w - 2, lay.Dsh - 20, sec.shelves.length);
     q.holes += sec.shelves.length * V.holesShelf;
@@ -139,9 +159,15 @@ export function estimateW(cfg, P, over = {}) {
       s.drawers += n * C.drawer;
     }
   }
-  if (c.antresol) s.misc += C.fixings * lay.sections.length;
+  // Обрамлення по 3 сторонах (зліва, справа, зверху): панель 18 на всю глибину або планка ≥70 із заворотом
+  if (lay.fw) {
+    const lenH = c.H, lenW = c.W;
+    if (c.frame === 'f18') { cp(lenH, D, 2, e); cp(lenW, D, 1, e); } else { cp(lenH, lay.fw, 2, e); cp(lenW, lay.fw, 1, e); cp(2 * lenH + lenW, RETURN, 1, e); }
+    s.misc += C.fixings * 3;
+  }
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
+  const panelCost = (t) => t.a * dspM2 + t.p * (V.edgeTape * V.tapeK + V.cutK * V.cutM + V.edgingM);
   const carcMat = q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
   const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const k = C.markup;
@@ -151,30 +177,36 @@ export function estimateW(cfg, P, over = {}) {
     const l = lines.find((x) => x.name === name);
     if (l) l.sum += cost * k; else lines.push({ name, sum: cost * k });
   };
-  add('Корпус і полиці', carcMat + carcSrv);
+  add(lay.antH ? 'Корпус, антресоль і полиці' : 'Корпус і полиці', carcMat + carcSrv);
   let dLo = 0, dHi = 0, nDoors = 0;
+  const fr = C.facades[c.facade] || Object.values(C.facades)[0];
+  const facadeCost = (i) => {
+    if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
+    const m2 = (fr.sheet[i] / fr.area) * V.slabK;
+    return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
+  };
   if (lay.kupe) {
-    // Двері-купе: профіль (2 вертикалі + верх і низ), ролики, наповнення; рейки на всю ширину
+    // Двері-купе: профіль (2 вертикалі + верх і низ), ролики, наповнення; рейки на всю ширину — окремо для антресолі
     const pr = C.profiles[c.profile] || C.profiles.mid;
-    const kd = kupeDoors(c);
-    nDoors = kd.n;
+    const kd = kupeDoors(c, lay);
     let prof = 0, fill = 0;
-    for (let i = 0; i < kd.n; i++) {
-      prof += (2 * kd.h / 1000) * pr.vert + (kd.w / 1000) * (pr.hTop + pr.hBot) + pr.rollers + C.doorMisc;
-      const a = A(kd.w - 30, kd.h - 60);
-      const f = (c.fills || [])[i] || 'dsp';
+    const door = (h, f) => {
+      prof += (2 * h / 1000) * pr.vert + (kd.w / 1000) * (pr.hTop + pr.hBot) + pr.rollers + C.doorMisc + C.doorWork;
+      const a = A(kd.w - 30, h - 60);
       if (f === 'mirror') fill += a * C.mirrorM2 * C.glassK;
       else if (f === 'lacobel') fill += a * C.lacobelM2 * C.glassK;
       else if (f === 'combo') fill += a * 0.5 * (dspM2 + C.mirrorM2 * C.glassK);
-      else fill += a * dspM2 + L(kd.w, kd.h) * V.cutK * V.cutM;
-    }
-    prof += (c.W / 1000) * (pr.railTop + pr.railBot);
-    add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}`, prof + C.doorWork * kd.n);
+      else fill += a * dspM2 + L(kd.w, h) * V.cutK * V.cutM;
+      nDoors++;
+    };
+    for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
+    prof += (lay.Wi / 1000) * (pr.railTop + pr.railBot);
+    if (kd.aH) { for (let i = 0; i < kd.n; i++) door(kd.aH, (c.fills || [])[i] === 'combo' ? 'dsp' : (c.fills || [])[i] || 'dsp'); prof += (lay.Wi / 1000) * (pr.railTop + pr.railBot); }
+    add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}`, prof);
     add('Наповнення дверей', fill);
-    dLo = dHi = 0;
+    if (lay.sf) cp(lay.topY, D, 2, e); // фасадні боковини — ДСП у декор
   } else {
     // Розпашні: фасади як на кухні (ДСП/AGT — лист «від–до» + крайка; МДФ — за м²), петлі за висотою, ручки
-    const fr = C.facades[c.facade] || Object.values(C.facades)[0];
     const doors = swingDoors(c, lay);
     nDoors = doors.length;
     const hingesFor = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
@@ -185,14 +217,11 @@ export function estimateW(cfg, P, over = {}) {
       s.hinges += kh * (C.hinge[c.hardware] ?? C.hinge.mid);
       s.handles += C.handle;
     }
-    const facadeCost = (i) => {
-      if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
-      const m2 = (fr.sheet[i] / fr.area) * V.slabK;
-      return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
-    };
+    if (lay.sf) { q.fa += 2 * A(lay.topY, D); q.fp += 2 * L(lay.topY, D); } // фасадні боковини — у матеріалі фасадів
     dLo = facadeCost(0); dHi = facadeCost(1);
-    add(`Двері: ${P.facade?.[c.facade]?.name || ''}`, (dLo + dHi) / 2);
+    add(`Двері: ${P.facade?.[c.facade]?.name || ''}${lay.sf ? ' + боковини' : ''}`, (dLo + dHi) / 2);
   }
+  add(lay.fw ? (lay.sf && lay.kupe ? 'Фасадні боковини й обрамлення' : 'Обрамлення') : 'Фасадні боковини', panelCost(e));
   const FUR = 'Фурнітура: штанги, ящики, петлі, кріплення';
   add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.legs);
   add(FUR, s.rods + s.drawers + s.hinges + s.handles);

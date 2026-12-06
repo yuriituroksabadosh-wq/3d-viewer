@@ -40,7 +40,15 @@
           <label>Глибина, мм<input id="D" type="number" inputmode="numeric" min="350" max="800" step="10" /></label>
         </div>
         <p id="mount-hint" class="k-hint"></p>
-        <label class="k-check"><input type="checkbox" id="antresol" /> Антресоль зверху (полиця під стелею)</label>
+        <h3>Антресоль</h3>
+        <p class="k-hint">Окремий модуль над шафою, зі своїми дверима.</p>
+        <div id="antresol" class="k-chips" role="radiogroup" aria-label="Антресоль"></div>
+        <h3>Обрамлення — зліва, справа і зверху</h3>
+        <div id="frame" class="k-chips" role="radiogroup" aria-label="Обрамлення"></div>
+        <div id="frameW-wrap" class="k-walls k-dims">
+          <label>Ширина планки, мм<input id="frameW" type="number" inputmode="numeric" min="70" max="300" step="5" /></label>
+        </div>
+        <label class="k-check"><input type="checkbox" id="sidesF" /> Фасадні боковини (накладні, у колір дверей)</label>
         <button id="auto" class="k-btn k-btn-soft" type="button">Заповнити автоматично</button>
       </section>
 
