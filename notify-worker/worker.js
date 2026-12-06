@@ -26,6 +26,10 @@ const EVENTS = {
 const managerBtn = { inline_keyboard: [[{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 // Конструктор кухні (міні-застосунок): клієнт збирає кухню з модулів і бачить орієнтовну ціну
 const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.html';
+// Постійна клавіатура під полем вводу: прорахунок (відкриває конструктор) і менеджер
+const BTN_CALC = '🧮 Прорахунок кухні';
+const BTN_MANAGER = '✉️ Написати менеджеру';
+const mainKb = { keyboard: [[{ text: BTN_CALC, web_app: { url: KITCHEN_URL } }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
 const startBtns = { inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: KITCHEN_URL } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 
 const cors = (origin) => ({
@@ -189,9 +193,9 @@ async function onUpdate(request, env) {
       }
       return new Response('ok');
     }
-    // Конструктор кухні — і менеджеру (перевірити, як бачить клієнт)
-    if (/^(\/start|\/kitchen|кухня|конструктор)/i.test(text)) {
-      await reply('Конструктор кухні (так його бачить клієнт):', { reply_markup: startBtns });
+    // Конструктор кухні — і менеджеру (перевірити, як бачить клієнт): постійні кнопки під полем вводу
+    if (/^(\/start|\/kitchen|кухня|конструктор)/i.test(text) || text === BTN_CALC || text === BTN_MANAGER) {
+      await reply('Так бот бачить клієнт: кнопки «Прорахунок кухні» й «Написати менеджеру» внизу, під полем вводу.', { reply_markup: mainKb });
       return new Response('ok');
     }
     await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні', { reply_markup: startBtns });
@@ -200,10 +204,15 @@ async function onUpdate(request, env) {
 
   // Клієнт: /start — привітання; інше — передаємо менеджеру
   if (/^\/start\b/.test(text)) {
-    await reply('Вітаємо! Це бот М3 Меблі 🙂\nТут з\'являтимуться ваші 3D-проєкти.\n\nХочете дізнатися ціну кухні вже зараз? Зберіть її з модулів у конструкторі — це хвилина. З будь-яким питанням — пишіть менеджеру.', { reply_markup: startBtns });
+    // Постійні кнопки під полем вводу — клієнтові не треба нічого писати
+    await reply('Вітаємо! Це бот М3 Меблі 🙂\n\n🧮 <b>Прорахунок кухні</b> — зберіть кухню з модулів і одразу побачите орієнтовну ціну.\n✉️ <b>Написати менеджеру</b> — з будь-яким питанням.\n\nКнопки — внизу екрана. Тут також з\'являтимуться ваші 3D-проєкти.', { reply_markup: mainKb });
     return new Response('ok');
   }
-  if (/^(\/kitchen|кухня|конструктор)/i.test(text)) {
+  if (text === BTN_MANAGER) {
+    await reply('Натисніть кнопку, щоб відкрити чат з менеджером. Або просто напишіть сюди — я передам.', { reply_markup: managerBtn });
+    return new Response('ok');
+  }
+  if (/^(\/kitchen|кухня|конструктор)/i.test(text) || text === BTN_CALC) {
     await reply('Конструктор кухні: оберіть модулі, фасади й стільницю — ціна рахується одразу.', { reply_markup: startBtns });
     return new Response('ok');
   }
