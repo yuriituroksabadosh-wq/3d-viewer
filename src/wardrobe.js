@@ -709,4 +709,6 @@ document.addEventListener('focusout', (e) => { if (numInp(e.target)) schemeCard.
 $('done').addEventListener('pointerdown', (e) => e.preventDefault());
 $('done').onclick = () => { if (numInp(document.activeElement)) document.activeElement.blur(); };
 
-if (NOTIFY_URL) fetch(`${NOTIFY_URL}/kvisit`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg?.initData || '', product: 'w' }), keepalive: true }).catch(() => {});
+// Тимчасова діагностика (без особистих даних): чи бачить сторінка Telegram — видно в логах воркера за адресою запиту
+const diag = new URLSearchParams({ s: window.Telegram ? 1 : 0, p: tg?.platform || '-', v: tg?.version || '-', i: (tg?.initData || '').length, h: location.hash.length, w: /tgWebApp/.test(location.hash) ? 1 : 0, ss: (() => { try { return sessionStorage.getItem('__telegram__initParams') ? 1 : 0; } catch { return 'x'; } })() });
+if (NOTIFY_URL) fetch(`${NOTIFY_URL}/kvisit?${diag}`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg?.initData || '', product: 'w' }), keepalive: true }).catch(() => {});
