@@ -2,6 +2,7 @@
 // Ціни — kitchen-prices.json.
 
 const sum = (a) => a.reduce((s, x) => s + x, 0);
+const RETURN = 100; // заворот планки / карниза в глибину для кріплення
 
 /** Ціна модуля з поправкою на ширину (price — за 600 мм). */
 export function modulePrice(def, w, P) {
@@ -177,13 +178,18 @@ export function estimate(cfg, P, over = {}) {
   if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3));
   else add('Накладні ручки', C.handle * fronts);
   // Опції одним рядком, назва перелічує вибране: «Підсвітка, сушка, лоток, карниз»
-  const cn = C.cornice[c.cornice] || 0;
+  // Планка до стелі / карниз — як обрамлення шафи: 18 — смуга ДСП торцем наперед (RETURN у глибину);
+  // карниз h — та сама смуга RETURN + лицьова планка завширшки h. ДСП, крайка й порізка — по Віяру
+  const ch = P.cornice?.[c.cornice]?.h || 0, cLen = upperLen + tallLen;
+  const e = { a: 0, p: 0 };
+  if (ch && cLen) { e.a += A(cLen, RETURN); e.p += L(cLen, RETURN); if (ch > 18) { e.a += A(cLen, ch); e.p += L(cLen, ch); } }
+  const cn = e.a * dspM2 + e.p * (V.edgeTape * V.tapeK + V.cutK * V.cutM + V.edgingM) + (e.a ? C.fixings : 0);
   const o = c.options || {};
   const ex = [];
   if (o.led && upperLen) ex.push(['підсвітка', C.ledM * (upperLen / 1000)]);
   if (o.drying) ex.push(['сушка', C.drying]);
   if (o.tray) ex.push(['лоток для приборів', C.tray * Math.max(1, drawerMods)]);
-  if (cn && upperLen + tallLen) ex.push([c.cornice === 'c18' ? 'планка до стелі' : 'карниз', cn * ((upperLen + tallLen) / 1000)]);
+  if (cn > 0) ex.push([ch > 18 ? 'карниз' : 'планка до стелі', cn]);
   if (ex.length) {
     const t = ex.map((e) => e[0]).join(', ');
     add(t[0].toUpperCase() + t.slice(1), ex.reduce((a, e) => a + e[1], 0));
