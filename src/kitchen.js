@@ -959,3 +959,6 @@ $('scheme-min').onclick = () => {
 };
 document.addEventListener('focusin', (e) => { if (numInp(e.target)) schemeCard.classList.add('typing'); });
 document.addEventListener('focusout', (e) => { if (numInp(e.target)) schemeCard.classList.remove('typing'); });
+
+// Лічильник відвідувачів для щоденного підсумку менеджеру (без персональних даних: Telegram id перевіряє воркер)
+if (NOTIFY_URL) fetch(`${NOTIFY_URL}/kvisit`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg?.initData || '' }), keepalive: true }).catch(() => {});

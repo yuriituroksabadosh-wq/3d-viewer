@@ -192,6 +192,8 @@ async function onUpdate(request, env) {
     const ul = /^\/?(безліміт|unlimited)\s+(.+)$/i.exec(text);
     if (ul) { await reply(await toggleTester(env, ul[2])); return new Response('ok'); }
     if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
+    const dr = /^\/?(сьогодні|вчора|today|yesterday)$/i.exec(text);
+    if (dr) { await reply(await dayReport(env, kyivDay(Date.now() - (/вчора|yesterday/i.test(dr[1]) ? 86400e3 : 0)))); return new Response('ok'); }
     const rs = /^\/?(скинути|reset)\s*(.*)$/i.exec(text);
     if (rs) { await reply(await resetLimits(env, m.from, rs[2])); return new Response('ok'); }
     const cmd = /^\/?(stat|стат|статистика)(?:@\w+)?\s*([a-zA-Z0-9-]*)/i.exec(text);
@@ -217,7 +219,7 @@ async function onUpdate(request, env) {
       await reply('Так бот бачить клієнт: кнопки «Прорахунок кухні» й «Написати менеджеру» внизу, під полем вводу.', { reply_markup: mainKb });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)', { reply_markup: startBtns });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)', { reply_markup: startBtns });
     return new Response('ok');
   }
 
@@ -406,6 +408,7 @@ async function kitchenOrder(request, env) {
   if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
   // Пауза на хвилину — лише після заявки, що дійшла: невдала спроба не блокує повтор
   if (r.ok) await env.M3.put(rl, '1', { expirationTtl: 60 });
+  if (r.ok) await dayAdd(env, (s) => { s.orders++; });
   if (r.ok && pdfBin) {
     const fd = new FormData();
     fd.append('chat_id', String(env.CHAT_ID));
@@ -526,6 +529,7 @@ async function kitchenPrice(request, env) {
       else return json({ ok: false, error: 'pay', ...kuStatus(u) }, h);
       u.until = Date.now() + SESSION_MS;
       await kuPut(env, id, u);
+      await dayAdd(env, (s) => { s.calcs++; if (u.tester) s.calcTest++; else if (started.startsWith('оплачений')) s.calcPaid++; });
     }
     let q;
     try { q = kitchenQuote(cfg); } catch (e) { console.log(JSON.stringify({ kprice: 'fail', e: String(e) })); return json({ ok: false, error: 'calc' }, h); }
@@ -543,6 +547,7 @@ async function kitchenPrice(request, env) {
     if (!u.pay || Date.now() - u.pay.ts > 3 * 86400e3) {
       u.pay = { code: String(1000 + Math.floor(Math.random() * 9000)), ts: Date.now() };
       await kuPut(env, id, u);
+      await dayAdd(env, (s) => { s.payReq++; });
       const code = u.pay.code;
       await tgApi(env, 'sendMessage', {
         chat_id: env.CHAT_ID, parse_mode: 'HTML',
@@ -613,6 +618,7 @@ async function savePhone(env, from, phone) {
   await kuPut(env, id, u);
   await env.M3.put(`kphone:${digits}`, id);
   if (fresh) await toManager(env, `📱 Новий клієнт конструктора кухні\nХто: ${whoK(from, u.phone)}`, true);
+  if (fresh) await dayAdd(env, (s) => { s.phones++; });
   return u;
 }
 
@@ -691,6 +697,7 @@ async function kitchenPdf(request, env) {
   };
   const r = await send(id, 'Ваш прорахунок кухні від М3 Меблі. Ціна орієнтовна — точну менеджер порахує після заміру.');
   await send(String(env.CHAT_ID), `📄 PDF прорахунку кухні\nХто: ${whoK(tgUser, u.phone)}`, true);
+  if (r.ok) await dayAdd(env, (s) => { s.pdfs++; });
   return json({ ok: !!r.ok }, h);
 }
 
@@ -729,6 +736,56 @@ async function files(request, env, file, ext) {
   return new Response('Method not allowed', { status: 405 });
 }
 
+// ---------- Підсумок дня по конструктору кухні ----------
+// KV kday:<РРРР-ММ-ДД за Києвом> — лічильники дня (40 днів). Відвідувачів рахуємо за Telegram id або хешем IP (сам IP не зберігаємо).
+const DAY_CRON = '0 19 * * *';
+const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
+const kyivDay = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+const dayNew = () => ({ opens: 0, tgOpens: 0, ids: [], tgIds: 0, phones: 0, calcs: 0, calcPaid: 0, calcTest: 0, payReq: 0, pdfs: 0, orders: 0 });
+async function dayAdd(env, fn, day = kyivDay()) {
+  try {
+    const s = { ...dayNew(), ...JSON.parse((await env.M3.get(`kday:${day}`)) || '{}') };
+    fn(s);
+    await env.M3.put(`kday:${day}`, JSON.stringify(s), { expirationTtl: 40 * 86400 });
+  } catch (e) { console.log(JSON.stringify({ kday: 'fail', e: String(e) })); }
+}
+async function dayReport(env, day) {
+  const s = { ...dayNew(), ...JSON.parse((await env.M3.get(`kday:${day}`)) || '{}') };
+  const [y, m, d] = day.split('-');
+  const free = s.calcs - s.calcPaid - s.calcTest;
+  return [`📊 <b>Конструктор кухні за ${d}.${m}.${y}</b>`,
+    `👀 Заходили: <b>${s.ids.length}</b> ${plural(s.ids.length, 'людина', 'людини', 'людей')} (відкриттів ${s.opens}) — з Telegram ${s.tgIds}, з браузера ${s.ids.length - s.tgIds}`,
+    `📱 Нових номерів: ${s.phones}`,
+    `🧮 Прорахунків: ${s.calcs}${s.calcs ? ` (безкоштовних ${free}, платних ${s.calcPaid}${s.calcTest ? `, тестових ${s.calcTest}` : ''})` : ''}`,
+    `📄 PDF клієнтам: ${s.pdfs}`,
+    `💳 Хотіли оплатити: ${s.payReq}`,
+    `📨 Заявок: ${s.orders}`].join('\n');
+}
+/** Сторінка конструктора відкрита — порахувати відвідувача. */
+async function kitchenVisit(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  if (request.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+  if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
+  const h = { ...cors(origin), 'Cache-Control': 'no-store' };
+  const raw = await request.text();
+  let d = {};
+  try { d = JSON.parse(raw.slice(0, 5000)); } catch { d = {}; }
+  const tgUser = d.initData ? await verifiedUser(d.initData, env.BOT_TOKEN) : null;
+  let who;
+  if (tgUser) who = `t${tgUser.id}`;
+  else {
+    const ip = request.headers.get('CF-Connecting-IP') || 'x';
+    const dg = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`m3:${ip}:${kyivDay()}`)));
+    who = `i${[...dg.slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  }
+  await dayAdd(env, (s) => {
+    s.opens++;
+    if (tgUser) s.tgOpens++;
+    if (!s.ids.includes(who) && s.ids.length < 2000) { s.ids.push(who); if (tgUser) s.tgIds++; }
+  });
+  return json({ ok: true }, h);
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -741,9 +798,12 @@ export default {
     if (path === '/kitchen' && request.method === 'POST') return kitchenOrder(request, env);
     if (path === '/kprice') return kitchenPrice(request, env);
     if (path === '/kpdf') return kitchenPdf(request, env);
+    if (path === '/kvisit') return kitchenVisit(request, env);
     return onEvent(request, env);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(remindSilent(env));
+    // 19:00 UTC (21:00 Київ взимку) — підсумок дня по конструктору кухні; 07:00 — нагадування «клієнт мовчить»
+    if (event.cron === DAY_CRON) ctx.waitUntil(dayReport(env, kyivDay()).then((t) => toManager(env, t)));
+    else ctx.waitUntil(remindSilent(env));
   },
 };
