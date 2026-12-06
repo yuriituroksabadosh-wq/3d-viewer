@@ -554,7 +554,7 @@ if (inTg) {
 }
 $('send').onclick = () => {
   $('sheet-sum').textContent = shown() ? `Орієнтовно ${thousands(Q.res)}` : 'Менеджер порахує ціну й зв\'яжеться з вами.';
-  if (Q.st?.phone && !form.phone.value) form.phone.value = Q.st.phone;
+  if (/\d/.test(Q.st?.phone || '') && !form.phone.value) form.phone.value = Q.st.phone;
   msg.textContent = '';
   msg.className = 'k-msg';
   sheet.hidden = false;

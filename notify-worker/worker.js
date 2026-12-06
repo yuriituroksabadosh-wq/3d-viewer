@@ -540,7 +540,10 @@ async function kitchenPrice(request, env, pr = PROD.k) {
   const id = String(tgUser.id);
   const u = await kuGet(env, id);
   // Безкоштовний день — як тестер, але не зберігається в ku: (неперелічувана властивість JSON не пише)
-  if (!u.tester && await freeDay(env)) Object.defineProperty(u, 'tester', { value: true, enumerable: false, writable: true });
+  const tmp = (k, v) => Object.defineProperty(u, k, { value: v, enumerable: false, writable: true, configurable: true });
+  // Розробник (акаунт менеджера): без підтвердження номера й без ліміту — для тестів кухні й шафи
+  if (id === String(env.CHAT_ID)) { if (!u.tester) tmp('tester', true); if (!u.phone) tmp('phone', 'розробник'); }
+  if (!u.tester && await freeDay(env)) tmp('tester', true);
   const s = pr.slot(u);
   const st = () => json({ ok: true, ...kuStatus(u, s) }, h);
   if (d.action === 'status') return st();
