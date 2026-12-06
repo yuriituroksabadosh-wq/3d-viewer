@@ -189,6 +189,8 @@ async function onUpdate(request, env) {
 
   // Менеджер
   if (String(m.from.id) === String(env.CHAT_ID)) {
+    const ul = /^\/?(безліміт|unlimited)\s+(.+)$/i.exec(text);
+    if (ul) { await reply(await toggleTester(env, ul[2])); return new Response('ok'); }
     const rs = /^\/?(скинути|reset)\s*(.*)$/i.exec(text);
     if (rs) { await reply(await resetLimits(env, m.from, rs[2])); return new Response('ok'); }
     const cmd = /^\/?(stat|стат|статистика)(?:@\w+)?\s*([a-zA-Z0-9-]*)/i.exec(text);
@@ -214,7 +216,7 @@ async function onUpdate(request, env) {
       await reply('Так бот бачить клієнт: кнопки «Прорахунок кухні» й «Написати менеджеру» внизу, під полем вводу.', { reply_markup: mainKb });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта', { reply_markup: startBtns });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (перевірити, як бачить клієнт)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)', { reply_markup: startBtns });
     return new Response('ok');
   }
 
@@ -445,7 +447,7 @@ const KPC = { ...KP, cost: KC };
 const kuGet = async (env, id) => ({ phone: '', used: 0, credits: 0, until: 0, ...JSON.parse((await env.M3.get(`ku:${id}`, { cacheTtl: 30 })) || '{}') });
 const kuPut = (env, id, u) => env.M3.put(`ku:${id}`, JSON.stringify(u));
 const kuStatus = (u) => ({
-  phone: u.phone, left: Math.max(0, FREE_CALCS - u.used), free: FREE_CALCS, credits: u.credits,
+  phone: u.phone, left: u.tester ? FREE_CALCS : Math.max(0, FREE_CALCS - u.used), free: FREE_CALCS, credits: u.credits,
   active: u.until > Date.now(), rest: Math.max(0, u.until - Date.now()), pending: !!u.pay, price: CALC_PRICE,
 });
 const kitchenBtn = (text = '🧮 Відкрити конструктор') => ({ inline_keyboard: [[{ text, web_app: { url: KITCHEN_URL } }]] });
@@ -514,7 +516,8 @@ async function kitchenPrice(request, env) {
     let started = '';
     if (!(u.until > Date.now())) {
       if (!d.start) return json({ ok: false, error: 'locked', ...kuStatus(u) }, h);
-      if (u.used < FREE_CALCS) { u.used++; started = `безкоштовний ${u.used} з ${FREE_CALCS}`; }
+      if (u.tester) started = 'тестер, без ліміту';
+      else if (u.used < FREE_CALCS) { u.used++; started = `безкоштовний ${u.used} з ${FREE_CALCS}`; }
       else if (u.credits > 0) { u.credits--; u.paid = (u.paid || 0) + 1; started = `оплачений (${CALC_PRICE} грн)`; }
       else return json({ ok: false, error: 'pay', ...kuStatus(u) }, h);
       u.until = Date.now() + SESSION_MS;
@@ -607,6 +610,17 @@ async function savePhone(env, from, phone) {
   await env.M3.put(`kphone:${digits}`, id);
   if (fresh) await toManager(env, `📱 Новий клієнт конструктора кухні\nХто: ${whoK(from, u.phone)}`, true);
   return u;
+}
+
+/** Менеджер: «безліміт +380…» — увімкнути/вимкнути клієнту прорахунки без ліміту (для тестів). */
+async function toggleTester(env, arg) {
+  const digits = String(arg || '').replace(/\D/g, '');
+  const id = digits && (await env.M3.get(`kphone:${digits}`) || await env.M3.get(`kphone:38${digits}`));
+  if (!id) return `Клієнта з номером ${esc(arg)} не знайдено — хай спершу підтвердить номер у конструкторі.`;
+  const u = await kuGet(env, id);
+  if (u.tester) delete u.tester; else u.tester = true;
+  await kuPut(env, id, u);
+  return u.tester ? `♾ ${esc(u.phone)}: прорахунки без ліміту.` : `${esc(u.phone)}: знову звичайні ліміти.`;
 }
 
 /** Менеджер: «скинути» — свої ліміти (для перевірки), «скинути +380…» — ліміти клієнта. */

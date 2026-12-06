@@ -30,6 +30,7 @@ if (!S || S.v !== 2 || !Array.isArray(S.lower)) S = { ...DEFAULT, ...autofill('l
 if (!S.upperMode) S.upperMode = S.upperOwn ? 'own' : 'auto';
 if (!S.roomH) S.roomH = 2700;
 if (!S.drawers) S.drawers = 'metabox';
+if (!S.cdecor) S.cdecor = 'k0110';
 // Стара версія вимикала підтягування верху за будь-якої правки — вмикаємо знову
 if (!S.sync2) { S.upperManual = false; S.sync2 = true; }
 if (!S.cornice) S.cornice = S.options?.cornice ? 'c70' : 'none';
@@ -141,6 +142,33 @@ function rowList(row) {
     r.append(idx, type, wEl, del);
     box.append(r);
   });
+}
+
+// ---------- Декори ----------
+const fdecors = () => P.decors[S.facade] || [];
+const fdecor = () => fdecors().find((d) => d.k === S.fdecor) || fdecors()[0] || { name: '', c: '#d9c6a6' };
+const cdecor = () => P.decors.carcass.find((d) => d.k === S.cdecor) || P.decors.carcass[0];
+const dark = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) < 110; };
+/** Кольори схеми під вибрані декори: фасади, корпус; ручки й підписи світлі на темному. */
+const decorStyle = () => {
+  const f = fdecor().c, c = cdecor().c;
+  return `<style>.front,.pl,.pt{fill:${f}}.body,.shelf{fill:${c}}${dark(f) ? '.hdl{fill:#d8d4cc}.lbl{fill:#efe9df}' : ''}</style>`;
+};
+function swatches(el, list, get, set) {
+  el.innerHTML = '';
+  for (const d of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'k-sw';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(get() === d.k));
+    b.setAttribute('aria-label', d.name);
+    b.title = d.name;
+    b.style.backgroundColor = d.c;
+    if (d.img) b.style.backgroundImage = `url(${d.img})`;
+    b.onclick = () => { set(d.k); render(); };
+    el.append(b);
+  }
 }
 
 // ---------- Схема ----------
@@ -333,7 +361,7 @@ function frontView(svg, lay) {
   if (g.corn) dimV(DX, upTop, upTop + g.corn.h, g.corn.h);
   dimV(DX + 330, 0, room, room);
   text(DX + 520, room - 40, `стеля`, 'dt');
-  svg.innerHTML = STYLE + out.join('');
+  svg.innerHTML = STYLE + decorStyle() + out.join('');
 }
 
 /** Вид зверху: стіни, нижні модулі й пенали (з номерами), верхні — пунктиром. */
@@ -366,7 +394,7 @@ function topView(svg, lay) {
   });
   lay.upper.forEach((p) => rectOn(p, 320, 'pu'));
   out.push(`<text x="${(x0 + x1) / 2}" y="${y1 - 60}" class="wl">▲ вхід · ви стоїте тут</text>`);
-  svg.innerHTML = STYLE + out.join('');
+  svg.innerHTML = STYLE + decorStyle() + out.join('');
 }
 
 function scheme() {
@@ -678,6 +706,12 @@ function render() {
   for (const row of Object.keys(ROWS)) rowList(row);
   // Фасади й фурнітура — з вилкою ціни цієї кухні
   chips($('facade'), Object.entries(P.facade).map(([k, v]) => [k, v.name, chipSub('facade', k)]), () => S.facade, (v) => { S.facade = v; });
+  if (!fdecors().some((d) => d.k === S.fdecor)) S.fdecor = fdecors()[0]?.k;
+  swatches($('fdecor'), fdecors(), () => S.fdecor, (k) => { S.fdecor = k; });
+  swatches($('cdecor'), P.decors.carcass, () => S.cdecor, (k) => { S.cdecor = k; });
+  $('fdecor-name').textContent = fdecor().name ? `· ${fdecor().name}` : '';
+  $('cdecor-name').textContent = `· ${cdecor().name}`;
+  $('fdecor-note').hidden = !/^mdf_paint/.test(S.facade);
   chips($('hardware'), Object.entries(P.hardware).map(([k, v]) => [k, v.name, chipSub('hardware', k)]), () => S.hardware, (v) => { S.hardware = v; });
   chips($('drawers'), Object.entries(P.drawers).map(([k, v]) => [k, v.name, chipSub('drawers', k)]), () => S.drawers, (v) => { S.drawers = v; });
   for (const k of ['handles', 'worktop']) chips($(k), Object.entries(P[k]).map(([kk, v]) => [kk, v.name]), () => S[k], (v) => { S[k] = v; });
@@ -808,7 +842,7 @@ function summaryLines() {
     `Низ і пенали: ${list('lower')}`,
     `Висоти: приміщення ${heights(S, P).room}, низ ${heights(S, P).lowTop}, фартух ${P.apron}, верх ${heights(S, P).upH}${heights(S, P).corn ? `, ${heights(S, P).corn.name.toLowerCase()}` : ''}`,
     `Верх: ${list('upper')}`,
-    `Фасади: ${P.facade[S.facade]?.name} · Ручки: ${P.handles[S.handles]?.name}`,
+    `Фасади: ${P.facade[S.facade]?.name}${fdecor().name ? ` — ${fdecor().name}` : ''} · Корпус: ${cdecor().name} · Ручки: ${P.handles[S.handles]?.name}`,
     `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name} · Ящики: ${P.drawers[S.drawers]?.name}`,
     on.length ? `Додатково: ${on.join(', ')}` : '',
     `Зайнято низом: ${lay.lowerEnd} з ${lay.cap} мм${S.lower.some((m) => m.own) || S.upper.some((m) => m.own) ? ' · * — нестандартна ширина' : ''}`,

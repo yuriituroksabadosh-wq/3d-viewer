@@ -59,6 +59,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-fit.good { color: var(--ok); }
 
 .k-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.k-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.k-sw { width: 52px; height: 52px; padding: 0; border: 2px solid #e6dccb; border-radius: 12px; background-size: cover; background-position: center; cursor: pointer; }
+.k-sw[aria-checked="true"] { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.k-dname { font-weight: 500; color: #8a7f6c; font-size: 0.9em; }
+.k-hint { margin: 6px 0 0; font-size: 13px; color: #8a7f6c; }
 .k-chip {
   border: 1px solid var(--border);
   background: #faf8f4;
