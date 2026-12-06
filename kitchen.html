@@ -23,7 +23,8 @@
 
     <main class="k-main">
       <section class="k-card k-scheme-card">
-        <svg id="scheme" class="k-scheme" role="img" aria-label="Схема кухні спереду"></svg>
+        <div id="view" class="k-chips k-view" role="radiogroup" aria-label="Вид схеми"></div>
+        <svg id="scheme" class="k-scheme" role="img" aria-label="Схема кухні"></svg>
         <p id="fit" class="k-fit"></p>
       </section>
 
@@ -31,12 +32,14 @@
         <h2><span class="k-n">1</span>Приміщення</h2>
         <div id="shape" class="k-chips" role="radiogroup" aria-label="Форма кухні"></div>
         <div id="walls" class="k-walls"></div>
+        <div class="k-walls"><label>Висота приміщення, мм<input id="roomH" type="number" inputmode="numeric" min="2000" max="4000" step="10" /></label></div>
         <label class="k-check"><input type="checkbox" id="fridge" checked /> Вбудований холодильник у пеналі</label>
         <button id="auto" class="k-btn k-btn-soft" type="button">Заповнити автоматично</button>
       </section>
 
       <section class="k-card">
-        <h2><span class="k-n">2</span>Нижні модулі</h2>
+        <h2><span class="k-n">2</span>Нижні модулі й пенали</h2>
+        <p class="k-hint">Ставляться по порядку від початку першої стіни. Пенал обирайте тут же — на схемі видно, де він стане.</p>
         <div id="row-lower" class="k-rows"></div>
         <button class="k-add" data-row="lower" type="button">+ Додати модуль</button>
       </section>
@@ -44,30 +47,31 @@
       <section class="k-card">
         <h2><span class="k-n">3</span>Верхні модулі</h2>
         <div id="upperH" class="k-chips" role="radiogroup" aria-label="Висота верхніх модулів"></div>
+        <p id="heights" class="k-hint k-heights"></p>
+        <h3>Карниз до стелі</h3>
+        <div id="cornice" class="k-chips" role="radiogroup" aria-label="Карниз"></div>
+        <label class="k-inline" id="upperH-own" hidden>Своя висота, мм <input type="number" inputmode="numeric" min="300" max="1400" step="10" /></label>
+        <button id="upper-sync" class="k-link" type="button" hidden>↺ Вирівняти верх по низу</button>
         <div id="row-upper" class="k-rows"></div>
         <button class="k-add" data-row="upper" type="button">+ Додати модуль</button>
       </section>
 
       <section class="k-card">
-        <h2><span class="k-n">4</span>Пенали</h2>
-        <div id="row-tall" class="k-rows"></div>
-        <button class="k-add" data-row="tall" type="button">+ Додати пенал</button>
-      </section>
-
-      <section class="k-card">
-        <h2><span class="k-n">5</span>Матеріали</h2>
+        <h2><span class="k-n">4</span>Матеріали</h2>
         <h3>Фасади</h3>
-        <div id="facade" class="k-chips" role="radiogroup" aria-label="Фасади"></div>
+        <div id="facade" class="k-chips k-chips-price" role="radiogroup" aria-label="Фасади"></div>
         <h3>Ручки</h3>
         <div id="handles" class="k-chips" role="radiogroup" aria-label="Ручки"></div>
         <h3>Стільниця</h3>
         <div id="worktop" class="k-chips" role="radiogroup" aria-label="Стільниця"></div>
-        <h3>Фурнітура</h3>
-        <div id="hardware" class="k-chips" role="radiogroup" aria-label="Фурнітура"></div>
+        <h3>Фурнітура (петлі, підйомники)</h3>
+        <div id="hardware" class="k-chips k-chips-price" role="radiogroup" aria-label="Фурнітура"></div>
+        <h3>Ящики</h3>
+        <div id="drawers" class="k-chips k-chips-price" role="radiogroup" aria-label="Ящики"></div>
       </section>
 
       <section class="k-card">
-        <h2><span class="k-n">6</span>Додатково</h2>
+        <h2><span class="k-n">5</span>Додатково</h2>
         <div id="options" class="k-opts"></div>
       </section>
 
@@ -94,7 +98,8 @@
           <label>Ім'я<input name="name" autocomplete="name" maxlength="60" /></label>
           <label id="phone-wrap">Телефон<input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+380…" /></label>
           <label>Коментар<textarea name="comment" rows="3" maxlength="500" placeholder="Місто, коли зручно на замір, побажання"></textarea></label>
-          <p class="k-note">Фото чи референс кухні можна надіслати в бот <a href="https://t.me/m3_prodject_bot" target="_blank" rel="noopener">@m3_prodject_bot</a> — менеджер побачить разом із заявкою.</p>
+          <label class="k-file">📎 Додати фото чи референс (до 3)<input id="photos" type="file" accept="image/*" multiple /></label>
+          <div id="photo-list" class="k-photos"></div>
           <p id="form-msg" class="k-msg" role="status"></p>
           <div class="k-sheet-btns">
             <button type="button" class="k-btn k-btn-soft" id="sheet-close">Скасувати</button>

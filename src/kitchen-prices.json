@@ -1,53 +1,387 @@
 {
-  "_як_правити": "Ціни продажу в грн «під ключ» (матеріали, виготовлення, доставка, монтаж). price — модуль шириною 600 мм; ширший/вужчий рахується пропорційно через widthK. k — множник до модулів. perM — за погонний метр. Відкалібровано на №50 (кухня 3800, 144 692 грн).",
+  "_як_правити": "Ціна = собівартість × cost.markup (1,5 — як у Кошторис_<N>.xlsx). Корпус по Віяру (cost.viyar): плита = лист / площа × slabK, крайка ABS 0,8 по всьому периметру (стрічка × 1,2 + крайкування), порізка = периметр × cutK × ціна м.п., свердління — отвори на корпус/полицю/ящик, ХДФ з порізкою. Фасади ДСП/AGT — те саме за листом «від–до»; МДФ 19 мм (плівка/фарба, мат/глянець) — готовий фасад Віяра за м². Петлі, підйомники, ящики, стільниця, Gola — закупівля за штуку/метр.",
   "range": 0.1,
   "round": 1000,
   "widthK": 0.45,
   "plinth": 100,
+  "lowerH": 720,
+  "lowerTotal": 820,
+  "golaH": 51,
+  "apron": 600,
+  "roomH": 2700,
+  "ceilGap": 10,
+  "corniceGap": 4,
+  "cornice": {
+    "none": {
+      "name": "Без карниза",
+      "h": 0
+    },
+    "c18": {
+      "name": "Планка 18 мм",
+      "h": 18,
+      "perM": 500
+    },
+    "c70": {
+      "name": "Карниз 70 мм",
+      "h": 70,
+      "perM": 700
+    }
+  },
+  "cornerDepth": 600,
+  "upperBase": 720,
+  "upperPerMM": 0.00079,
+  "upperHeights": [720, 900, 1100],
+  "widths": [300, 350, 400, 450, 500, 600, 700, 800, 900, 1000],
   "lower": {
-    "door": { "name": "Двері", "price": 9500 },
-    "drawers": { "name": "3 шухляди", "price": 16000, "fronts": 3 },
-    "sink": { "name": "Під мийку", "price": 8500 },
-    "dish": { "name": "Посудомийка (фасад)", "price": 3000, "fronts": 1, "widths": [450, 600] },
-    "oven": { "name": "Під духовку", "price": 7000, "fronts": 1, "widths": [600] },
-    "cargo": { "name": "Карго", "price": 11000, "fronts": 1, "widths": [150, 200, 300, 400] },
-    "corner": { "name": "Кутовий", "price": 12000, "fronts": 1, "widths": [900, 1000, 1050] }
+    "door": {
+      "name": "Двері",
+      "price": 9500
+    },
+    "drawers": {
+      "name": "3 шухляди",
+      "price": 16000,
+      "fronts": 3
+    },
+    "drawers2": {
+      "name": "2 шухляди",
+      "price": 14000,
+      "fronts": 2
+    },
+    "sink": {
+      "name": "Під мийку",
+      "price": 8500
+    },
+    "dish": {
+      "name": "Посудомийка (фасад)",
+      "price": 3000,
+      "fronts": 1,
+      "widths": [450, 600],
+      "fixed": true
+    },
+    "oven": {
+      "name": "Духовка + варильна поверхня",
+      "price": 7000,
+      "fronts": 1,
+      "widths": [600],
+      "fixed": true
+    },
+    "hob": {
+      "name": "Під варильну (шухляди)",
+      "price": 15000,
+      "fronts": 3,
+      "widths": [450, 600, 800, 900]
+    },
+    "hobDoor": {
+      "name": "Під варильну (двері)",
+      "price": 9000,
+      "widths": [450, 600, 800, 900]
+    },
+    "stoveFree": {
+      "name": "Окрема плита (без корпусу)",
+      "price": 0,
+      "fronts": 0,
+      "appliance": true,
+      "widths": [500, 600, 900],
+      "fixed": true
+    },
+    "cargo": {
+      "name": "Карго",
+      "price": 11000,
+      "fronts": 1,
+      "widths": [150, 200, 300, 400]
+    },
+    "corner": {
+      "name": "Кутовий",
+      "price": 11300,
+      "fronts": 1,
+      "widths": [1100],
+      "fixed": true,
+      "facades": [450, 500, 600]
+    },
+    "fridge": {
+      "name": "Пенал під вбудований холодильник",
+      "price": 23500,
+      "fronts": 3,
+      "tall": true,
+      "widths": [600, 650]
+    },
+    "fridgeFree": {
+      "name": "Окремий холодильник + антресоль",
+      "price": 6000,
+      "fronts": 0,
+      "tall": true,
+      "appliance": true,
+      "widths": [600, 700, 900]
+    },
+    "tech": {
+      "name": "Пенал під духовку й мікрохвильовку",
+      "price": 20500,
+      "fronts": 3,
+      "tall": true,
+      "widths": [600]
+    },
+    "cabinet": {
+      "name": "Шафа-пенал",
+      "price": 18000,
+      "fronts": 3,
+      "tall": true,
+      "widths": [400, 450, 500, 600]
+    },
+    "vitrineTall": {
+      "name": "Пенал-вітрина (скло)",
+      "price": 22000,
+      "fronts": 3,
+      "tall": true,
+      "glass": true,
+      "widths": [400, 450, 500, 600]
+    }
   },
   "upper": {
-    "door": { "name": "Двері", "price": 7000 },
-    "lift": { "name": "Підйомник", "price": 11500, "fronts": 1 },
-    "hood": { "name": "Під витяжку", "price": 6000, "fronts": 1 },
-    "shelf": { "name": "Відкрита полиця", "price": 3500, "fronts": 0 }
+    "door": {
+      "name": "Двері",
+      "price": 7000
+    },
+    "lift": {
+      "name": "Підйомник (2 фасади)",
+      "price": 13500,
+      "fronts": 2
+    },
+    "hood": {
+      "name": "Під купольну витяжку",
+      "price": 6000,
+      "fronts": 1,
+      "widths": [500, 600, 900]
+    },
+    "hoodIn": {
+      "name": "Вбудована витяжка",
+      "price": 7500,
+      "fronts": 1,
+      "widths": [600, 900]
+    },
+    "vitrine": {
+      "name": "Вітрина (скло)",
+      "price": 9000,
+      "glass": true
+    },
+    "shelf": {
+      "name": "Відкрита полиця",
+      "price": 3500,
+      "fronts": 0
+    }
   },
-  "upperHeight": { "720": 1, "900": 1.15, "1100": 1.3 },
-  "tall": {
-    "fridge": { "name": "Під холодильник", "price": 23000, "fronts": 2 },
-    "tech": { "name": "Під духовку й мікрохвильовку", "price": 20500, "fronts": 2 },
-    "cabinet": { "name": "Шафа-пенал", "price": 18000, "fronts": 2 }
-  },
-  "widths": [300, 350, 400, 450, 500, 600, 700, 800, 900, 1000],
   "facade": {
-    "dsp": { "name": "ДСП (Egger, Kronospan)", "k": 1 },
-    "mdf_film": { "name": "МДФ у плівці", "k": 1.08 },
-    "mdf_paint": { "name": "МДФ фарбований", "k": 1.22 }
+    "kronospan": {
+      "name": "ДСП Kronospan",
+      "k": 1
+    },
+    "egger": {
+      "name": "ДСП Egger",
+      "k": 1.05
+    },
+    "agt": {
+      "name": "AGT",
+      "k": 1.12
+    },
+    "mdf_film": {
+      "name": "МДФ у плівці, мат",
+      "k": 1.15
+    },
+    "mdf_film_gl": {
+      "name": "МДФ у плівці, глянець",
+      "k": 1.15
+    },
+    "mdf_paint": {
+      "name": "МДФ фарбований, мат",
+      "k": 1.3
+    },
+    "mdf_paint_gl": {
+      "name": "МДФ фарбований, глянець",
+      "k": 1.3
+    }
   },
   "hardware": {
-    "std": { "name": "Стандартна", "k": 0.93 },
-    "blum": { "name": "Blum з доводжувачами", "k": 1 }
+    "budget": {
+      "name": "Бюджетна (Китай)",
+      "k": 0.88
+    },
+    "mid": {
+      "name": "Muller / GTV / Giff",
+      "k": 0.94
+    },
+    "blum": {
+      "name": "Blum (преміум)",
+      "k": 1
+    }
   },
   "handles": {
-    "gola": { "name": "Профіль Gola", "perM": 1200 },
-    "handles": { "name": "Ручки", "perFront": 350 },
-    "push": { "name": "Push-to-open", "perFront": 450 }
+    "gola": {
+      "name": "Профіль Gola",
+      "perM": 1200
+    },
+    "handles": {
+      "name": "Накладні ручки",
+      "perFront": 350
+    }
   },
   "worktop": {
-    "dsp38": { "name": "ДСП 38 мм", "perM": 1600 },
-    "hpl": { "name": "Компакт HPL 12 мм", "perM": 3300 },
-    "quartz": { "name": "Кварц", "perM": 9500 }
+    "dsp38": {
+      "name": "ДСП 38 мм",
+      "perM": 1600,
+      "t": 38
+    },
+    "hpl": {
+      "name": "Компакт HPL 12 мм",
+      "perM": 3300,
+      "t": 12
+    },
+    "quartz": {
+      "name": "Кварц",
+      "perM": 9500,
+      "t": 20
+    }
   },
   "options": {
-    "led": { "name": "LED-підсвітка під верхом", "perM": 1500, "of": "upper" },
-    "drying": { "name": "Сушка для посуду", "price": 2200 },
-    "apron": { "name": "Стінова панель (фартух)", "perM": 2500, "of": "lower" }
+    "led": {
+      "name": "LED-підсвітка під верхом",
+      "perM": 1500,
+      "of": "upper"
+    },
+    "drying": {
+      "name": "Сушка для посуду",
+      "price": 2200
+    },
+    "tray": {
+      "name": "Лоток для приборів",
+      "perDrawers": 900
+    }
+  },
+  "cost": {
+    "markup": 1.5,
+    "spread": 0.05,
+    "glassM2": 4200,
+    "facades": {
+      "kronospan": {
+        "_": "ДСП Kronospan 18: 0101 PE … вологостійка",
+        "sheet": [3875.4, 5043.12],
+        "area": 5.796,
+        "cut": 29.16,
+        "tape": 32.64,
+        "edging": 61.98,
+        "drill": 8.82
+      },
+      "egger": {
+        "_": "ДСП Egger 18: W1000 ST9 … ST38",
+        "sheet": [5650.44, 8428.92],
+        "area": 5.796,
+        "cut": 29.16,
+        "tape": 40.92,
+        "edging": 61.98,
+        "drill": 8.82
+      },
+      "agt": {
+        "_": "AGT 18 2800×1220: глянець/soft touch … supramat; крайка — орієнтовно",
+        "sheet": [7679.52, 11692.68],
+        "area": 3.416,
+        "cut": 34.68,
+        "tape": 45,
+        "edging": 84.96,
+        "drill": 11.76
+      },
+      "mdf_film": {
+        "_": "Віяр, МДФ 19 мм, 12.2026: плівка мат від 3126",
+        "m2": [3126, 3126],
+        "drill": 8.82
+      },
+      "mdf_paint": {
+        "_": "Віяр, МДФ 19 мм, 12.2026: фарбований мат 4686–6214",
+        "m2": [4686, 6214],
+        "drill": 8.82
+      },
+      "mdf_film_gl": {
+        "_": "Віяр, МДФ 19 мм, 12.2026: плівка глянець від 3598",
+        "m2": [3598, 3598],
+        "drill": 8.82
+      },
+      "mdf_paint_gl": {
+        "_": "Віяр, МДФ 19 мм, 12.2026: фарбований глянець 6599–9803",
+        "m2": [6599, 9803],
+        "drill": 8.82
+      }
+    },
+    "hinge": {
+      "budget": 45,
+      "mid": 110,
+      "blum": 250
+    },
+    "lift": {
+      "budget": 1800,
+      "mid": 3500,
+      "blum": 9500
+    },
+    "cargo": {
+      "budget": 1500,
+      "mid": 3000,
+      "blum": 6000
+    },
+    "drawers": {
+      "dsp_ball": {
+        "name": "ДСП-ящик, кулькові напрямні",
+        "price": 350,
+        "box": true
+      },
+      "dsp_hidden": {
+        "name": "ДСП-ящик, приховані напрямні",
+        "price": 1200,
+        "box": true
+      },
+      "metabox": {
+        "name": "Метабокс Muller / GTV",
+        "price": 1500
+      },
+      "blum": {
+        "name": "Blum Tandembox / Merivobox",
+        "price": 2300
+      }
+    },
+    "legs": 152.4,
+    "hangers": 191.4,
+    "fixings": 63.6,
+    "fixBase": 1819.4,
+    "fixK": 0.561,
+    "fixMin": 2691.6,
+    "fixMax": 3974.4,
+    "dishKit": 300,
+    "fridgeKit": 700,
+    "worktop": {
+      "dsp38": 2000,
+      "hpl": 10200,
+      "quartz": 11000
+    },
+    "golaM": 600,
+    "handle": 150,
+    "ledM": 900,
+    "drying": 1500,
+    "tray": 600,
+    "cornice": {
+      "c18": 250,
+      "c70": 450
+    },
+    "viyar": {
+      "_": "Роздріб Віяра 04.12.2026: ДСП Kronospan/Swiss Krono 2800×2070, ХДФ Woodeco, крайка ABS 23×0,8, послуги",
+      "dspSheet": 3960.48,
+      "hdfSheet": 2027.4,
+      "sheetArea": 5.796,
+      "slabK": 1.1769,
+      "cutM": 29.16,
+      "hdfCutM": 17.58,
+      "cutK": 0.8,
+      "edgeTape": 32.64,
+      "tapeK": 1.2,
+      "edgingM": 61.98,
+      "drill": 8.82,
+      "holesBox": 16,
+      "holesShelf": 4,
+      "holesDrawer": 10
+    }
   }
 }

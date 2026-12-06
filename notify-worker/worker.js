@@ -360,7 +360,7 @@ async function kitchenOrder(request, env) {
   if (!ALLOWED_ORIGINS.includes(origin)) return new Response('Forbidden', { status: 403 });
   const h = { ...cors(origin), 'Cache-Control': 'no-store' };
   const raw = await request.text();
-  if (raw.length > 20000) return json({ ok: false, error: 'big' }, h);
+  if (raw.length > 6_000_000) return json({ ok: false, error: 'big' }, h);
   let d;
   try { d = JSON.parse(raw); } catch { return json({ ok: false, error: 'bad' }, h); }
   const u = await verifiedUser(d.initData, env.BOT_TOKEN);
@@ -377,6 +377,22 @@ async function kitchenOrder(request, env) {
     total ? `<b>Орієнтовно: ${total}</b>` : '', '—', ...lines, comment ? `Коментар: ${comment}` : ''].filter(Boolean).join('\n');
   let r = await toManager(env, body([uid ? `<a href="tg://user?id=${uid}">${name || clean(u.first_name, 60) || 'клієнт'}</a>` : name, nick].filter(Boolean).join(' ')));
   if (!r.ok) r = await toManager(env, body([name, nick, uid ? `(id ${uid})` : ''].filter(Boolean).join(' ')));
+  // Фото / референси (до 3 JPEG, стиснуті на сторінці) — окремими повідомленнями менеджеру
+  if (r.ok) {
+    const photos = (Array.isArray(d.photos) ? d.photos : []).slice(0, 3);
+    for (const [k, p] of photos.entries()) {
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(p));
+      if (!m || m[1].length > 2_000_000) continue;
+      let bin;
+      try { bin = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)); } catch { continue; }
+      if (bin[0] !== 0xff || bin[1] !== 0xd8) continue;
+      const fd = new FormData();
+      fd.append('chat_id', String(env.CHAT_ID));
+      fd.append('caption', `📎 Фото ${k + 1} до заявки${name ? ` · ${name}` : ''}`);
+      fd.append('photo', new Blob([bin], { type: 'image/jpeg' }), `kitchen-${k + 1}.jpg`);
+      await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: fd });
+    }
+  }
   if (r.ok && uid) {
     await tgApi(env, 'sendMessage', { chat_id: uid, text: `Дякуємо! Ваш розрахунок кухні (орієнтовно ${total}) передано менеджеру. Він напише вам найближчим часом — уточнить розміри й домовиться про замір.`, reply_markup: managerBtn });
   }

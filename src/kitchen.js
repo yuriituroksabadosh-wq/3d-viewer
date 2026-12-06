@@ -1,6 +1,7 @@
-// Конструктор кухні: клієнт збирає кухню з модулів, бачить орієнтовну ціну й надсилає заявку менеджеру в бот.
+// Конструктор кухні: клієнт збирає кухню з модулів, бачить схему (спереду / зверху), орієнтовну ціну
+// й надсилає заявку менеджеру в бот.
 import P from './kitchen-prices.json';
-import { estimate, autofill, frontsOf } from './kitchen-calc.js';
+import { estimate, autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
 import { NOTIFY_URL } from './notify.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,34 +9,48 @@ const tg = window.Telegram?.WebApp;
 const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
-const SHAPES = { line: { name: 'Пряма', walls: 1 }, corner: { name: 'Кутова', walls: 2 }, u: { name: 'П-подібна', walls: 3 } };
-const ROWS = { lower: 'Нижні', upper: 'Верхні', tall: 'Пенали' };
-const KEY = 'm3-kitchen';
-
-const DEFAULT = {
-  shape: 'line', walls: [3000, 1800, 1800], fridge: true, upperH: 720,
-  facade: 'dsp', handles: 'gola', worktop: 'dsp38', hardware: 'blum', options: { led: true, drying: true, apron: false },
+const SHAPES = {
+  line: { name: 'Пряма', walls: ['Довжина стіни'] },
+  corner: { name: 'Кутова (Г)', walls: ['Задня стіна (навпроти входу)', 'Права стіна'], short: ['Задня', 'Права'] },
+  u: { name: 'П-подібна', walls: ['Ліва стіна', 'Центральна стіна (навпроти входу)', 'Права стіна'], short: ['Ліва', 'Центральна', 'Права'] },
 };
+const ROWS = { lower: 'Нижні', upper: 'Верхні' };
+const KEY = 'm3-kitchen-2';
+const DEFAULT = {
+  v: 2, sync2: true, shape: 'line', walls: [3000, 2000, 2000], fridge: true, roomH: 2700, upperMode: 'auto', upperH: 720, view: 'front',
+  facade: 'kronospan', handles: 'gola', worktop: 'dsp38', hardware: 'mid', drawers: 'metabox', options: { led: true, drying: true, tray: false },
+};
+
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
-if (!S || !Array.isArray(S.lower)) S = { ...DEFAULT, ...autofill([DEFAULT.walls[0]], P, { fridge: true }) };
+if (!S || S.v !== 2 || !Array.isArray(S.lower)) S = { ...DEFAULT, ...autofill('line', [DEFAULT.walls[0]], P, { fridge: true }) };
+if (!S.upperMode) S.upperMode = S.upperOwn ? 'own' : 'auto';
+if (!S.roomH) S.roomH = 2700;
+if (!S.drawers) S.drawers = 'metabox';
+// Стара версія вимикала підтягування верху за будь-якої правки — вмикаємо знову
+if (!S.sync2) { S.upperManual = false; S.sync2 = true; }
+if (!S.cornice) S.cornice = S.options?.cornice ? 'c70' : 'none';
+if (S.options) delete S.options.cornice;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
 
 const money = (n) => Math.round(n).toLocaleString('uk-UA').replace(/ /g, ' ');
-const thousands = (r) => `${money(r.low / 1000)}–${money(r.high / 1000)} тис. грн`; // коротко для вузького екрана
-const wallsUsed = () => S.walls.slice(0, SHAPES[S.shape].walls).map((w) => Math.max(0, +w || 0));
-const widthsFor = (row, type) => P[row][type]?.widths || (row === 'tall' ? [450, 600] : P.widths);
+const thousands = (r) => `${money(r.low / 1000)}–${money(r.high / 1000)} тис. грн`;
+const lens = () => S.walls.slice(0, SHAPES[S.shape].walls.length).map((w) => Math.max(0, +w || 0));
+const defOf = (row, m) => P[row][m.type] || {};
+const widthsFor = (row, type) => P[row][type]?.widths || P.widths;
+const tag = (row, m, i) => (row === 'upper' ? `В${i + 1}` : defOf('lower', m).tall ? `П${i + 1}` : `Н${i + 1}`);
 
 // ---------- Вибір-«чипи» ----------
 function chips(el, items, get, set) {
   el.innerHTML = '';
-  for (const [key, label] of items) {
+  for (const [key, label, sub] of items) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'k-chip';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(String(get()) === String(key)));
     b.textContent = label;
+    if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); }
     b.onclick = () => { set(key); render(); };
     el.append(b);
   }
@@ -49,119 +64,322 @@ function rowList(row) {
   if (!list.length) {
     const p = document.createElement('p');
     p.className = 'k-empty';
-    p.textContent = row === 'tall' ? 'Без пеналів' : 'Модулів поки немає';
+    p.textContent = 'Модулів поки немає';
     box.append(p);
     return;
   }
   list.forEach((m, i) => {
     const r = document.createElement('div');
-    r.className = 'k-row';
+    r.className = 'k-row' + (defOf(row, m).tall ? ' tall' : '');
     const idx = document.createElement('span');
     idx.className = 'k-idx';
-    idx.textContent = `${row === 'upper' ? 'В' : row === 'tall' ? 'П' : 'Н'}${i + 1}`;
+    idx.textContent = tag(row, m, i);
     const type = document.createElement('select');
     type.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: тип`);
-    for (const [k, d] of Object.entries(P[row])) type.add(new Option(d.name, k, false, k === m.type));
+    for (const [k, d] of Object.entries(P[row])) if (k !== 'corner' || S.shape !== 'line' || m.type === 'corner') type.add(new Option(d.name, k, false, k === m.type));
     type.onchange = () => {
+      const oldW = m.w;
       m.type = type.value;
+      if (row === 'upper') m.tm = true;
+      if (m.type === 'corner' && !m.f) m.f = 500;
       const ws = widthsFor(row, m.type);
-      if (!ws.includes(m.w)) m.w = ws.reduce((a, b) => (Math.abs(b - m.w) < Math.abs(a - m.w) ? b : a), ws[0]);
+      if (P[row][m.type].fixed || !m.own) {
+        if (!ws.includes(m.w)) m.w = ws.reduce((a, b) => (Math.abs(b - m.w) < Math.abs(a - m.w) ? b : a), ws[0]);
+        m.own = false;
+      }
+      if (row === 'lower') refit(S, P, S.shape, lens(), row, i, oldW);
       render();
     };
-    const w = document.createElement('select');
-    w.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: ширина`);
+    // Ширина: стандартні або «Інший розмір» (поле вводу); посудомийка — лише 450/600
     const ws = widthsFor(row, m.type);
-    if (!ws.includes(m.w)) ws.push(m.w);
-    for (const v of ws.sort((a, b) => a - b)) w.add(new Option(`${v} мм`, v, false, v === m.w));
-    w.onchange = () => { m.w = +w.value; render(); };
+    const fixed = !!defOf(row, m).fixed;
+    let wEl;
+    if (defOf(row, m).facades) {
+      wEl = document.createElement('select');
+      wEl.setAttribute('aria-label', `Кутовий модуль ${i + 1}: ширина фасаду`);
+      for (const v of defOf(row, m).facades) wEl.add(new Option(`фасад ${v}`, v, false, v === (m.f || 500)));
+      wEl.onchange = () => { m.f = +wEl.value; render(); };
+    } else if (!fixed && (m.own || !ws.includes(m.w))) {
+      wEl = document.createElement('input');
+      wEl.type = 'number';
+      wEl.inputMode = 'numeric';
+      wEl.className = 'k-w';
+      wEl.min = '150';
+      wEl.max = '1200';
+      wEl.step = '1';
+      wEl.value = m.w;
+      wEl.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: свій розмір, мм`);
+      wEl.onchange = () => {
+        const v = Math.round(+wEl.value || 0), oldW = m.w;
+        if (!v) { m.own = false; m.w = 600; } else { m.own = true; m.w = Math.min(1200, Math.max(150, v)); }
+        if (row === 'upper') m.manual = true;
+        else refit(S, P, S.shape, lens(), row, i, oldW);
+        render();
+      };
+    } else {
+      wEl = document.createElement('select');
+      wEl.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: ширина`);
+      for (const v of ws) wEl.add(new Option(`${v} мм`, v, false, v === m.w));
+      if (!fixed) wEl.add(new Option('Інший розмір…', 'own'));
+      wEl.onchange = () => {
+        const oldW = m.w;
+        if (row === 'upper') m.manual = true;
+        if (wEl.value === 'own') m.own = true; else { m.w = +wEl.value; m.own = false; if (row === 'lower') refit(S, P, S.shape, lens(), row, i, oldW); }
+        render();
+        if (m.own) box.querySelectorAll('input.k-w')[0]?.focus();
+      };
+    }
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'k-del';
     del.textContent = '×';
-    del.setAttribute('aria-label', `Прибрати ${ROWS[row].toLowerCase()} модуль ${i + 1}`);
-    del.onclick = () => { list.splice(i, 1); render(); };
-    r.append(idx, type, w, del);
+    del.setAttribute('aria-label', `Прибрати модуль ${tag(row, m, i)}`);
+    del.onclick = () => { list.splice(i, 1); if (row === 'upper') S.upperManual = true; render(); };
+    r.append(idx, type, wEl, del);
     box.append(r);
   });
 }
 
-// ---------- Схема спереду (розгорнуто: пенали, низ, верх над низом) ----------
-function scheme() {
-  const svg = $('scheme');
-  const plinth = P.plinth, lowH = 720, top = 38;
-  const lowTop = plinth + lowH + top;
-  const upBottom = lowTop + 600;
-  const upH = +S.upperH;
-  const tallH = Math.max(2100, upBottom + upH - plinth);
-  const wallLen = wallsUsed().reduce((a, b) => a + b, 0);
-  const tallLen = S.tall.reduce((a, m) => a + m.w, 0);
-  const lowLen = S.lower.reduce((a, m) => a + m.w, 0);
-  const W = Math.max(wallLen, tallLen + lowLen, 1200) + 120;
-  const H = upBottom + upH + 140;
-  svg.setAttribute('viewBox', `-60 ${-H + 60} ${W} ${H}`);
-  const y = (v) => -v; // вгору
+// ---------- Схема ----------
+const STYLE = `<style>
+  .floor{stroke:#8d877c;stroke-width:8}.wall{fill:#f7f4ef;stroke:#d8d1c4;stroke-width:4;stroke-dasharray:24 16}
+  .cz{fill:#ece6dc}.body{fill:#e9dfcf;stroke:#6b5a43;stroke-width:6}.front{fill:#d9c6a6;stroke:#6b5a43;stroke-width:3}
+  .split{stroke:#6b5a43;stroke-width:4}.appl{fill:#3a3a3a;stroke:#222;stroke-width:3}.top{fill:#b8b1a6;stroke:#6b6357;stroke-width:4}
+  .shelf{fill:#efe7da;stroke:#6b5a43;stroke-width:6}.glass{fill:#cfe3ea;stroke:#6b5a43;stroke-width:3;fill-opacity:.85}
+  .gola{fill:#2b2b2b}.hdl{fill:#2b2b2b}.lbl{font:800 170px Manrope,sans-serif;fill:#6b5a43;text-anchor:middle;dominant-baseline:middle}
+  .wl{font:700 150px Manrope,sans-serif;fill:#9a917f;text-anchor:middle}.wline{stroke:#9a917f;stroke-width:70;stroke-linecap:square}
+  .pl{fill:#e3d6c0;stroke:#6b5a43;stroke-width:8}.pt{fill:#cdbb9c;stroke:#6b5a43;stroke-width:8}.pu{fill:none;stroke:#a8834c;stroke-width:10;stroke-dasharray:40 26}
+  .pg{fill:#cfe3ea;stroke:#6b5a43;stroke-width:8}.over{fill:#f3c1b9;stroke:#c0392b;stroke-width:10}.frz{fill:#e4e6e8;stroke:#7d8287;stroke-width:5}.pa{fill:#e4e6e8;stroke:#7d8287;stroke-width:8}
+  .ceil{stroke:#b9b2a5;stroke-width:6;stroke-dasharray:30 20}.corn{fill:#b89d72;stroke:#6b5a43;stroke-width:4}.aplL{fill:#6b6b6b}.tap{fill:#a7adb3;stroke:#5f6368;stroke-width:4}.sinkB{fill:#8f959b}
+  .dim{stroke:#8a7f6c;stroke-width:5}.dt{font:600 120px Manrope,sans-serif;fill:#6b5a43;text-anchor:middle}
+</style>`;
+
+/** Вид спереду (стіни розгорнуті в ряд): фасади, ручки / Gola, техніка, скло, карниз і розміри. */
+function frontView(svg, lay) {
+  const g = heights(S, P);
+  const { plinth, wt, lowTop, upBottom, upH, upTop, room, tallH } = g;
+  const lowH = g.lowBody;
+  const ox = [];
+  let acc = 0;
+  for (const w of lay.walls) { ox.push(acc); acc += w.len; }
+  const extra = Math.max(lay.lowerEnd, lay.upperEnd) - lay.cap;
+  const W = Math.max(acc, 1200) + Math.max(0, extra);
+  const DX = W + 140; // вертикальні розміри праворуч
+  const topY = room + 60;
+  svg.setAttribute('viewBox', `-80 ${-(topY + 230)} ${DX + 760} ${topY + 230 + 420}`);
   const out = [];
-  const rect = (x, y0, w, h, cls, extra = '') => out.push(`<rect x="${x}" y="${y(y0 + h)}" width="${w}" height="${h}" class="${cls}" ${extra}/>`);
-  const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1}" y1="${y(y1)}" x2="${x2}" y2="${y(y2)}" class="${cls}"/>`);
-  // Стіни
-  line(-40, 0, W - 80, 0, 'floor');
-  let wx = 0;
-  wallsUsed().forEach((len, i) => {
-    rect(wx, 0, len, upBottom + upH + 40, 'wall');
-    if (i) line(wx, 0, wx, upBottom + upH + 40, 'corner');
-    wx += len;
+  const Y = (v) => -v;
+  const rect = (x, y0, w, h, cls) => out.push(`<rect x="${x}" y="${Y(y0 + h)}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" class="${cls}"/>`);
+  const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}" class="${cls}"/>`);
+  const text = (x, y, t, cls = 'dt', rot = false) => out.push(`<text x="${x}" y="${Y(y)}" class="${cls}"${rot ? ` transform="rotate(-90 ${x} ${Y(y)})"` : ''}>${t}</text>`);
+  // Розмірні лінії
+  const dimH = (x1, x2, y, t) => {
+    if (x2 - x1 < 1) return;
+    line(x1, y, x2, y, 'dim'); line(x1, y - 50, x1, y + 50, 'dim'); line(x2, y - 50, x2, y + 50, 'dim');
+    if (x2 - x1 >= 220) text((x1 + x2) / 2, y + 40, t);
+  };
+  const dimV = (x, y1, y2, t) => {
+    if (y2 - y1 < 1) return;
+    line(x, y1, x, y2, 'dim'); line(x - 50, y1, x + 50, y1, 'dim'); line(x - 50, y2, x + 50, y2, 'dim');
+    if (y2 - y1 >= 150) text(x - 40, (y1 + y2) / 2, t, 'dt', true);
+  };
+  lay.walls.forEach((w, i) => {
+    rect(ox[i], 0, w.len, room, 'wall');
+    if (w.off) rect(ox[i], 0, w.off, room, 'cz');
+    const nm = SHAPES[S.shape].short?.[i];
+    text(ox[i] + w.len / 2, topY + 60, `${nm ? `${nm} стіна · ` : 'Стіна · '}${w.len}`, 'wl');
   });
-  const front = (x, y0, w, h, n, horiz) => {
-    rect(x + 3, y0 + 3, w - 6, h - 6, 'front');
-    for (let k = 1; k < n; k++) {
-      if (horiz) line(x + 3, y0 + (h * k) / n, x + w - 3, y0 + (h * k) / n, 'split');
-      else line(x + (w * k) / n, y0 + 3, x + (w * k) / n, y0 + h - 3, 'split');
+  line(-60, 0, W + 60, 0, 'floor');
+  line(-60, room, W + 60, room, 'ceil');
+  const X = (p) => ox[p.wall] + lay.walls[p.wall].off + p.a;
+  const gola = S.handles === 'gola';
+  const GB = gola ? g.gola : 0; // смуга Gola під стільницею
+  const bar = (x, y0, vertical) => (vertical ? rect(x - 7, y0, 14, 130, 'hdl') : rect(x - 80, y0, 160, 14, 'hdl'));
+  // Фасади з ручками: n частин (або масив висот у мм), horiz — поділ по висоті
+  const fronts = (x, y0, w, h, n, horiz, where, glass) => {
+    if (horiz) {
+      const parts = Array.isArray(n) ? n : Array(n).fill(h / n);
+      let yy = y0;
+      parts.forEach((hh, k) => {
+        const gl = Array.isArray(glass) ? glass[k] : glass;
+        rect(x + 3, yy + 3, w - 6, hh - 6, gl ? 'glass' : 'front');
+        if (gl) for (let s = 1; s < 3; s++) line(x + 12, yy + (hh * s) / 3, x + w - 12, yy + (hh * s) / 3, 'split');
+        if (!gola && where !== 'none') {
+          if (where === 'drawer') bar(x + w / 2, yy + hh - 60, false);
+          else if (where === 'tall') bar(x + w - 50, k === parts.length - 1 ? yy + 60 : yy + hh - 200, true);
+        }
+        yy += hh;
+      });
+    } else {
+      for (let k = 0; k < n; k++) {
+        const fx = x + (w * k) / n, fw = w / n;
+        rect(fx + 3, y0 + 3, fw - 6, h - 6, glass ? 'glass' : 'front');
+        if (glass) for (let s = 1; s < 3; s++) line(fx + 12, y0 + (h * s) / 3, fx + fw - 12, y0 + (h * s) / 3, 'split');
+        if (!gola && where !== 'none') {
+          const hx = n === 1 ? fx + fw - 50 : k === 0 ? fx + fw - 50 : fx + 50;
+          bar(hx, where === 'upper' ? y0 + 60 : y0 + h - 200, true);
+        }
+      }
     }
   };
-  let x = 0;
-  for (const m of S.tall) {
-    rect(x, plinth, m.w, tallH, 'body');
-    if (m.type === 'tech') {
-      front(x, plinth, m.w, tallH * 0.38, 1);
-      rect(x + 20, plinth + tallH * 0.4, m.w - 40, 560, 'appl');
-      rect(x + 20, plinth + tallH * 0.4 + 580, m.w - 40, 380, 'appl');
-      front(x, plinth + tallH * 0.4 + 980, m.w, tallH - tallH * 0.4 - 980, 1);
-    } else front(x, plinth, m.w, tallH, frontsOf(P.tall[m.type] || {}, m.w), true);
-    x += m.w;
+  // Пенали: усі фасади по спільних лініях — низ до лінії нижніх фасадів, зверху однакова антресоль
+  const lineA = plinth + lowH - GB; // верх нижніх фасадів
+  const lineR = upTop - Math.min(450, Math.max(300, Math.round((upTop - lineA) * 0.25))); // низ антресолі
+  const tA = lineA - plinth, tB = lineR - lineA, tC = upTop - lineR;
+  const lowXs = [];
+  const topRow = []; // що стоїть під карнизом
+  for (const p of lay.lower) {
+    const m = p.m, d = defOf('lower', m), x = X(p), w = m.w;
+    if (d.appliance && !d.tall) {
+      // Окрема плита 850: духовка, ручка, варильна зверху
+      const sh = 850;
+      rect(x + 5, 0, w - 10, sh, 'frz');
+      rect(x + 40, 110, w - 80, sh - 300, 'appl');
+      rect(x + 60, sh - 170, w - 120, 18, 'hdl');
+      for (let k = 0; k < Math.round(w / 120); k++) out.push(`<circle cx="${x + 70 + k * ((w - 140) / Math.max(1, Math.round(w / 120) - 1))}" cy="${Y(sh - 70)}" r="18" class="appl"/>`);
+      rect(x + 5, sh, w - 10, 14, 'appl');
+      continue;
+    }
+    if (d.appliance) {
+      // Окремий холодильник + антресоль над ним (стандарт, по лінії антресолей)
+      const fz = Math.min(1900, lineR - 40);
+      rect(x + 15, 0, w - 30, fz, 'frz');
+      line(x + 15, fz * 0.38, x + w - 15, fz * 0.38, 'split');
+      rect(x + w - 70, fz * 0.38 - 260, 14, 200, 'hdl');
+      rect(x + w - 70, fz * 0.38 + 60, 14, 260, 'hdl');
+      const a0 = Math.max(fz + 40, lineR);
+      rect(x, a0, w, upTop - a0, 'body');
+      fronts(x, a0, w, upTop - a0, 1, false, 'upper');
+      topRow.push([x, x + w]);
+      continue;
+    }
+    if (d.tall) {
+      rect(x, plinth, w, tallH, 'body');
+      topRow.push([x, x + w]);
+      if (m.type === 'tech') {
+        // Як у БАЗИСі: фасад знизу, духовка, мікрохвильовка, фасад до антресолі, антресоль
+        const f1 = 300, ov = 595, mw = 390;
+        fronts(x, plinth, w, f1, 1, true, 'drawer');
+        const o0 = plinth + f1;
+        rect(x + 12, o0 + 8, w - 24, ov - 16, 'appl');
+        rect(x + 60, o0 + ov - 90, w - 120, 18, 'aplL');
+        rect(x + 12, o0 + ov + 8, w - 24, mw - 16, 'appl');
+        rect(x + 50, o0 + ov + 60, w * 0.55, mw - 120, 'aplL');
+        const y1 = o0 + ov + mw;
+        fronts(x, y1, w, upTop - y1, [lineR - y1, upTop - lineR], true, 'tall');
+      } else {
+        // Холодильник (морозилка / холодильник / антресоль на tip-on), шафа-пенал, вітрина — ті самі лінії
+        fronts(x, plinth, w, tallH, [tA, tB, tC], true, 'tall', d.glass ? [false, true, true] : false);
+      }
+      if (gola) rect(x + w - 26, plinth + 20, 26, tallH - 40, 'gola');
+      continue;
+    }
+    lowXs.push([x, x + w]);
+    rect(x, plinth, w, lowH, 'body');
+    const fh = lowH - GB;
+    if (m.type === 'drawers' || m.type === 'drawers2' || m.type === 'hob') fronts(x, plinth, w, fh, d.fronts, true, 'drawer');
+    else if (m.type === 'oven') { rect(x + 20, plinth + 170, w - 40, fh - 190, 'appl'); fronts(x, plinth, w, 160, 1, true, 'drawer'); }
+    else if (m.type === 'dish') fronts(x, plinth, w, fh, 1, false, 'lower');
+    else if (m.type === 'corner') {
+      // Кутовий: фасад зліва, решта корпусу — «сліпа» частина під сусіднім рядом
+      const fw = Math.min(w, m.f || 500);
+      fronts(x, plinth, fw, fh, 1, false, 'lower');
+      rect(x + fw, plinth, w - fw, lowH, 'cz');
+    } else fronts(x, plinth, w, fh, frontsOf(d, w), false, 'lower');
+    if (gola) {
+      rect(x, plinth + lowH - GB, w, GB, 'gola');
+      if (m.type === 'drawers' || m.type === 'drawers2' || m.type === 'hob') for (let k = 1; k < d.fronts; k++) rect(x, plinth + (fh * k) / d.fronts - 12, w, 24, 'gola');
+    }
   }
-  const lowX = x;
-  for (const m of S.lower) {
-    rect(x, plinth, m.w, lowH, 'body');
-    if (m.type === 'drawers') front(x, plinth, m.w, lowH, 3, true);
-    else if (m.type === 'oven') { rect(x + 20, plinth + 160, m.w - 40, lowH - 200, 'appl'); front(x, plinth, m.w, 150, 1); }
-    else if (m.type === 'dish') front(x, plinth, m.w, lowH, 1);
-    else front(x, plinth, m.w, lowH, frontsOf(P.lower[m.type] || {}, m.w));
-    x += m.w;
+  for (const [a, b] of lowXs) rect(a - 2, plinth + lowH, b - a + 4, wt, 'top');
+  // Варильна поверхня — темна смуга на стільниці
+  for (const p of lay.lower) if (['oven', 'hob', 'hobDoor'].includes(p.m.type)) rect(X(p) + 60, lowTop, p.m.w - 120, 16, 'appl');
+  // Мийка: чаша в стільниці + змішувач
+  for (const p of lay.lower) {
+    if (p.m.type !== 'sink') continue;
+    const cx = X(p) + p.m.w / 2;
+    rect(X(p) + 70, lowTop - wt + 4, p.m.w - 140, wt - 8, 'sinkB');
+    rect(cx - 14, lowTop, 28, 300, 'tap');
+    out.push(`<path d="M${cx - 14},${Y(lowTop + 290)} q0,-60 60,-60 h120 v26 h-110 q-40,0 -42,34 z" class="tap"/>`);
+    rect(cx - 50, lowTop, 100, 14, 'tap');
   }
-  if (S.lower.length) rect(lowX - 10, plinth + lowH, x - lowX + 20, top, 'top');
-  let ux = lowX;
-  for (const m of S.upper) {
-    rect(ux, upBottom, m.w, upH, m.type === 'shelf' ? 'shelf' : 'body');
-    if (m.type === 'hood') { front(ux, upBottom + upH * 0.45, m.w, upH * 0.55, 1); out.push(`<path d="M${ux + m.w * 0.2},${y(upBottom)}L${ux + m.w * 0.8},${y(upBottom)}L${ux + m.w * 0.65},${y(upBottom + upH * 0.42)}L${ux + m.w * 0.35},${y(upBottom + upH * 0.42)}Z" class="appl"/>`); }
-    else if (m.type === 'lift') front(ux, upBottom, m.w, upH, 1);
-    else if (m.type !== 'shelf') front(ux, upBottom, m.w, upH, frontsOf(P.upper[m.type] || {}, m.w));
-    else for (let k = 1; k < 3; k++) line(ux + 6, upBottom + (upH * k) / 3, ux + m.w - 6, upBottom + (upH * k) / 3, 'split');
-    ux += m.w;
+  // Верх
+  for (const p of lay.upper) {
+    const m = p.m, d = defOf('upper', m), x = X(p), w = m.w;
+    topRow.push([x, x + w]);
+    rect(x, upBottom, w, upH, m.type === 'shelf' ? 'shelf' : 'body');
+    if (m.type === 'hood') {
+      fronts(x, upBottom + upH * 0.45, w, upH * 0.55, 1, false, 'upper');
+      out.push(`<path d="M${x + w * 0.2},${Y(upBottom)}L${x + w * 0.8},${Y(upBottom)}L${x + w * 0.65},${Y(upBottom + upH * 0.42)}L${x + w * 0.35},${Y(upBottom + upH * 0.42)}Z" class="appl"/>`);
+    } else if (m.type === 'hoodIn') {
+      fronts(x, upBottom + 70, w, upH - 70, 1, false, 'upper');
+      rect(x + 10, upBottom, w - 20, 70, 'appl');
+    } else if (m.type === 'lift') fronts(x, upBottom, w, upH, 2, true, 'none');
+    else if (m.type === 'shelf') for (let k = 1; k < 3; k++) line(x + 6, upBottom + (upH * k) / 3, x + w - 6, upBottom + (upH * k) / 3, 'split');
+    else fronts(x, upBottom, w, upH, frontsOf(d, w), false, 'upper', d.glass);
+    if (gola && m.type !== 'shelf') rect(x, upBottom, w, 18, 'gola');
   }
-  svg.innerHTML = `<style>
-    .floor{stroke:#8d877c;stroke-width:8}.wall{fill:#f7f4ef;stroke:#d8d1c4;stroke-width:4;stroke-dasharray:24 16}
-    .corner{stroke:#b9b0a1;stroke-width:6;stroke-dasharray:30 20}.body{fill:#e9dfcf;stroke:#6b5a43;stroke-width:6}
-    .front{fill:#d9c6a6;stroke:#6b5a43;stroke-width:3}.split{stroke:#6b5a43;stroke-width:4}
-    .appl{fill:#3a3a3a;stroke:#222;stroke-width:3}.top{fill:#b8b1a6;stroke:#6b6357;stroke-width:4}
-    .shelf{fill:#efe7da;stroke:#6b5a43;stroke-width:6}</style>${out.join('')}`;
-  // Чи влазить
+  // Карниз над верхом і пеналами
+  if (g.corn) for (const [a, b] of topRow) rect(a, upTop, b - a, g.corn.h, 'corn');
+  // Розміри: ширини модулів знизу, загальна довжина, висоти праворуч
+  for (const p of lay.lower) dimH(X(p), X(p) + p.m.w, -170, defOf('lower', p.m).facades ? `${p.m.w}` : p.m.w);
+  lay.walls.forEach((w, i) => dimH(ox[i], ox[i] + w.len, -360, w.len));
+  dimV(DX, 0, lowTop, lowTop);
+  dimV(DX, lowTop, upBottom, upBottom - lowTop);
+  dimV(DX, upBottom, upTop, upH);
+  if (g.corn) dimV(DX, upTop, upTop + g.corn.h, g.corn.h);
+  dimV(DX + 330, 0, room, room);
+  text(DX + 520, room - 40, `стеля`, 'dt');
+  svg.innerHTML = STYLE + out.join('');
+}
+
+/** Вид зверху: стіни, нижні модулі й пенали (з номерами), верхні — пунктиром. */
+function topView(svg, lay) {
+  const out = [];
+  const pts = [];
+  const P2 = (w, t, dn) => [w.start[0] + w.d[0] * t + w.n[0] * dn, w.start[1] + w.d[1] * t + w.n[1] * dn];
+  for (const w of lay.walls) { pts.push(P2(w, 0, -120), P2(w, w.len, -120), P2(w, 0, 700), P2(w, w.len, 700)); }
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs) - 200, y0 = Math.min(...ys) - 260, x1 = Math.max(...xs) + 200, y1 = Math.max(...ys) + 420;
+  svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  const poly = (ps, cls) => out.push(`<polygon points="${ps.map((p) => p.join(',')).join(' ')}" class="${cls}"/>`);
+  lay.walls.forEach((w, i) => {
+    const a = P2(w, 0, -35), b = P2(w, w.len, -35);
+    out.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="wline"/>`);
+    const c = P2(w, w.len / 2, -150);
+    out.push(`<text x="${c[0]}" y="${c[1]}" class="wl"${w.d[0] === 0 ? ` transform="rotate(-90 ${c[0]} ${c[1]})"` : ''}>${SHAPES[S.shape].short ? `${SHAPES[S.shape].short[i]} · ` : ''}${w.len}</text>`);
+  });
+  const rectOn = (p, depth, cls) => {
+    const w = lay.walls[p.wall];
+    const a = w.off + p.a, b = w.off + p.b;
+    const over = b > w.len + 0.5;
+    poly([P2(w, a, 0), P2(w, b, 0), P2(w, b, depth), P2(w, a, depth)], over ? 'over' : cls);
+    return [P2(w, (a + b) / 2, depth / 2)];
+  };
+  lay.lower.forEach((p) => {
+    const d = defOf('lower', p.m);
+    const [c] = rectOn(p, d.tall ? 600 : 560, d.appliance ? 'pa' : d.tall ? (d.glass ? 'pg' : 'pt') : 'pl');
+    out.push(`<text x="${c[0]}" y="${c[1]}" class="lbl">${tag('lower', p.m, p.i)}</text>`);
+  });
+  lay.upper.forEach((p) => rectOn(p, 320, 'pu'));
+  out.push(`<text x="${(x0 + x1) / 2}" y="${y1 - 60}" class="wl">▲ вхід · ви стоїте тут</text>`);
+  svg.innerHTML = STYLE + out.join('');
+}
+
+function scheme() {
+  const lay = layout(S, P, S.shape, lens());
+  const svg = $('scheme');
+  if (S.view === 'top') topView(svg, lay); else frontView(svg, lay);
+  svg.setAttribute('aria-label', S.view === 'top' ? 'Схема кухні зверху' : 'Схема кухні спереду');
   const fit = $('fit');
-  const used = tallLen + lowLen;
-  const free = wallLen - used;
-  fit.className = 'k-fit' + (free < 0 ? ' bad' : free <= 300 ? ' good' : '');
-  fit.textContent = free < 0
-    ? `Не влазить: модулі на ${-free} мм довші за стіни (${used} з ${wallLen} мм)`
-    : `Низ і пенали: ${used} з ${wallLen} мм${free ? ` · вільно ${free} мм` : ' · рівно в розмір'}`;
+  const freeL = lay.cap - lay.lowerEnd, overU = lay.upperEnd - lay.cap;
+  const bad = freeL < 0 || overU > 0;
+  fit.className = 'k-fit' + (bad ? ' bad' : freeL <= 300 ? ' good' : '');
+  fit.textContent = freeL < 0
+    ? `Не влазить: низ на ${-freeL} мм довший за стіни (${lay.lowerEnd} з ${lay.cap} мм)`
+    : overU > 0
+      ? `Верх не влазить на ${overU} мм — приберіть модуль або зменште ширину`
+      : `Низ і пенали: ${lay.lowerEnd} з ${lay.cap} мм${freeL ? ` · вільно ${freeL} мм` : ' · рівно в розмір'}`;
 }
 
 // ---------- Ціна ----------
@@ -173,38 +391,90 @@ function price() {
   for (const l of r.lines) {
     const d = document.createElement('div');
     d.className = 'k-line';
-    d.innerHTML = `<span></span><b>~ ${money(Math.round(l.sum / 100) * 100)} грн</b>`;
+    d.innerHTML = '<span></span><b></b>';
     d.firstChild.textContent = l.name;
+    d.lastChild.textContent = `~ ${money(Math.round(l.sum))} грн`;
     box.append(d);
   }
   return r;
 }
 
+/**
+ * Верх підтягується під низ: над кожним нижнім модулем (крім пеналів) — верхній тієї ж ширини, над варильною —
+ * витяжка. Модуль, змінений вручну (ширина / тип), лишається як є, а різницю забирають наступні автоматичні.
+ * Додали чи прибрали верхній модуль — синхронізація вимикається до кнопки «Вирівняти верх по низу».
+ */
+const HOB = ['oven', 'hob', 'hobDoor', 'stoveFree'];
+function syncUpper() {
+  if (S.upperManual) return;
+  const base = S.lower.filter((m) => P.lower[m.type] && !P.lower[m.type].tall);
+  let carry = 0;
+  S.upper = base.map((m, i) => {
+    const o = S.upper[i] || {};
+    const hood = o.type === 'hood' || o.type === 'hoodIn';
+    const type = o.tm ? o.type : HOB.includes(m.type) ? (hood ? o.type : 'hood') : (!o.type || hood ? 'door' : o.type);
+    const u = { type, w: m.w };
+    if (o.tm) u.tm = true;
+    if (o.manual) { u.w = o.w; u.manual = true; carry += o.w - m.w; } else if (carry) {
+      const nw = Math.min(1200, Math.max(150, m.w - carry));
+      carry -= m.w - nw;
+      u.w = nw;
+    }
+    return u;
+  });
+}
+
 function render() {
-  chips($('shape'), Object.entries(SHAPES).map(([k, v]) => [k, v.name]), () => S.shape, (k) => { S.shape = k; });
+  // Модулі з фіксованими розмірами (духовка, посудомийка, кут) — лише стандартні ширини
+  for (const row of Object.keys(ROWS)) for (const m of S[row]) { const d = P[row][m.type]; if (d?.fixed && !d.widths.includes(m.w)) { m.w = d.widths[0]; m.own = false; } }
+  syncUpper();
+  $('upper-sync').hidden = !S.upperManual && !S.upper.some((m) => m.manual || m.tm);
+  chips($('shape'), Object.entries(SHAPES).map(([k, v]) => [k, v.name]), () => S.shape, (k) => {
+    if (S.shape !== k) S.view = k === 'line' ? 'front' : 'top';
+    if (k === 'line') S.lower = S.lower.filter((m) => m.type !== 'corner');
+    S.shape = k;
+  });
+  chips($('view'), [['front', 'Спереду'], ['top', 'Зверху']], () => S.view, (k) => { S.view = k; });
   const walls = $('walls');
-  const n = SHAPES[S.shape].walls;
-  if (walls.children.length !== n) {
+  const names = SHAPES[S.shape].walls;
+  if (walls.dataset.shape !== S.shape) {
+    walls.dataset.shape = S.shape;
     walls.innerHTML = '';
-    for (let i = 0; i < n; i++) {
+    names.forEach((nm, i) => {
       const l = document.createElement('label');
-      l.textContent = n === 1 ? 'Довжина стіни, мм' : `Стіна ${i + 1}, мм`;
+      l.textContent = `${nm}, мм`;
       const inp = document.createElement('input');
       inp.type = 'number';
       inp.inputMode = 'numeric';
       inp.min = '600';
       inp.max = '9000';
-      inp.step = '50';
+      inp.step = '10';
       inp.value = S.walls[i];
       inp.oninput = () => { S.walls[i] = Math.min(9000, Math.max(0, +inp.value || 0)); scheme(); save(); };
       l.append(inp);
       walls.append(l);
-    }
+    });
   }
   $('fridge').checked = !!S.fridge;
-  chips($('upperH'), Object.keys(P.upperHeight).map((h) => [h, `Висота ${h}`]), () => S.upperH, (k) => { S.upperH = +k; });
+  // Висота верху: стандартні або своя
+  const hh = heights(S, P);
+  chips($('upperH'), [['auto', `Авто до стелі · ${hh.auto ? hh.upH : heights({ ...S, upperMode: 'auto' }, P).upH}`], ...P.upperHeights.map((h) => [String(h), `${h}`]), ['own', 'Своя']],
+    () => (S.upperMode === 'auto' ? 'auto' : S.upperMode === 'own' ? 'own' : String(S.upperH)),
+    (k) => { if (k === 'auto' || k === 'own') { S.upperMode = k; if (k === 'own') S.upperH = hh.upH; } else { S.upperMode = 'std'; S.upperH = +k; } });
+  chips($('cornice'), Object.entries(P.cornice).map(([k, v]) => [k, v.name]), () => S.cornice, (k) => { S.cornice = k; });
+  const own = $('upperH-own');
+  own.hidden = S.upperMode !== 'own';
+  $('heights').textContent = `Низ ${hh.lowTop} (${P.lowerTotal}${hh.gola ? ` + Gola ${hh.gola}` : ''} + стільниця ${hh.wt}) · фартух ${hh.upBottom - hh.lowTop} · верх ${hh.upH} · ${hh.corn ? `карниз ${hh.corn.h} + зазор ${hh.corn.gap}` : `до стелі ${hh.room - hh.upTop}`}`;
+  const rh = $('roomH');
+  if (document.activeElement !== rh) rh.value = S.roomH;
+  const ownInp = own.querySelector('input');
+  if (document.activeElement !== ownInp) ownInp.value = S.upperH;
   for (const row of Object.keys(ROWS)) rowList(row);
-  for (const k of ['facade', 'handles', 'worktop', 'hardware']) chips($(k), Object.entries(P[k]).map(([kk, v]) => [kk, v.name]), () => S[k], (v) => { S[k] = v; });
+  // Фасади й фурнітура — з вилкою ціни цієї кухні
+  chips($('facade'), Object.entries(P.facade).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { facade: k }))]), () => S.facade, (v) => { S.facade = v; });
+  chips($('hardware'), Object.entries(P.hardware).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { hardware: k }))]), () => S.hardware, (v) => { S.hardware = v; });
+  chips($('drawers'), Object.entries(P.cost.drawers).map(([k, v]) => [k, v.name, thousands(estimate(S, P, { drawers: k }))]), () => S.drawers, (v) => { S.drawers = v; });
+  for (const k of ['handles', 'worktop']) chips($(k), Object.entries(P[k]).map(([kk, v]) => [kk, v.name]), () => S[k], (v) => { S[k] = v; });
   const opts = $('options');
   opts.innerHTML = '';
   for (const [k, o] of Object.entries(P.options)) {
@@ -213,12 +483,10 @@ function render() {
     const inp = document.createElement('input');
     inp.type = 'checkbox';
     inp.checked = !!S.options[k];
-    inp.onchange = () => { S.options[k] = inp.checked; price(); save(); };
+    inp.onchange = () => { S.options[k] = inp.checked; render(); };
     const t = document.createElement('span');
     t.textContent = o.name;
-    const em = document.createElement('em');
-    em.textContent = o.perM ? `${money(o.perM)} грн/м` : `${money(o.price)} грн`;
-    l.append(inp, t, em);
+    l.append(inp, t);
     opts.append(l);
   }
   scheme();
@@ -226,17 +494,37 @@ function render() {
   save();
 }
 
-$('fridge').onchange = () => { S.fridge = $('fridge').checked; save(); };
+$('roomH').onchange = () => { S.roomH = Math.min(4000, Math.max(2000, Math.round(+$('roomH').value || 2700))); render(); };
+$('upperH-own').querySelector('input').onchange = (e) => {
+  const v = Math.round(+e.target.value || 0);
+  S.upperH = Math.min(1400, Math.max(300, v || 720));
+  render();
+};
+$('upper-sync').onclick = () => {
+  S.upperManual = false;
+  for (const m of S.upper) { delete m.manual; delete m.tm; }
+  render();
+};
+$('fridge').onchange = () => {
+  S.fridge = $('fridge').checked;
+  for (const m of S.lower) {
+    if (S.fridge && m.type === 'fridgeFree') { m.type = 'fridge'; if (m.w > 650) m.w = 600; }
+    else if (!S.fridge && m.type === 'fridge') m.type = 'fridgeFree';
+  }
+  render();
+};
 $('auto').onclick = () => {
   if ((S.lower.length || S.upper.length) && !confirm('Замінити поточні модулі автоматичним набором?')) return;
-  Object.assign(S, autofill(wallsUsed(), P, { fridge: S.fridge }));
+  Object.assign(S, autofill(S.shape, lens(), P, { fridge: S.fridge }));
+  S.upperManual = false;
+  for (const m of S.upper) { delete m.manual; delete m.tm; }
   render();
 };
 document.querySelectorAll('.k-add').forEach((b) => {
   b.onclick = () => {
     const row = b.dataset.row;
-    const type = Object.keys(P[row])[0];
-    S[row].push({ type, w: row === 'lower' || row === 'upper' ? 600 : 600 });
+    S[row].push({ type: 'door', w: 600 });
+    if (row === 'upper') S.upperManual = true;
     render();
   };
 });
@@ -245,6 +533,48 @@ document.querySelectorAll('.k-add').forEach((b) => {
 const sheet = $('sheet');
 const form = $('form');
 const msg = $('form-msg');
+
+// Фото до заявки: до 3, стискаємо на телефоні до 1600 px JPEG — так заявка лишається легкою
+const photos = [];
+async function shrink(file) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return null;
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return c.toDataURL('image/jpeg', 0.82);
+}
+function photoList() {
+  const box = $('photo-list');
+  box.innerHTML = '';
+  photos.forEach((src, i) => {
+    const d = document.createElement('div');
+    d.className = 'k-photo';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = `Фото ${i + 1}`;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '×';
+    x.setAttribute('aria-label', `Прибрати фото ${i + 1}`);
+    x.onclick = () => { photos.splice(i, 1); photoList(); };
+    d.append(img, x);
+    box.append(d);
+  });
+}
+$('photos').onchange = async (e) => {
+  const files = [...e.target.files].filter((fl) => fl.type.startsWith('image/'));
+  e.target.value = '';
+  for (const fl of files) {
+    if (photos.length >= 3) break;
+    const src = await shrink(fl);
+    if (src) photos.push(src);
+  }
+  photoList();
+};
 if (inTg) {
   const u = tg.initDataUnsafe?.user;
   if (u) form.name.value = [u.first_name, u.last_name].filter(Boolean).join(' ');
@@ -263,18 +593,19 @@ $('sheet-close').onclick = () => { sheet.hidden = true; };
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') sheet.hidden = true; });
 
-function summaryLines(r) {
-  const list = (row) => S[row].map((m) => `${P[row][m.type]?.name || m.type} ${m.w}`).join(', ') || '—';
+function summaryLines() {
+  const list = (row) => S[row].map((m, i) => `${tag(row, m, i)} ${P[row][m.type]?.name || m.type} ${m.type === 'corner' ? `1100 (фасад ${m.f || 500})` : m.w}${m.own || !widthsFor(row, m.type).includes(m.w) ? '*' : ''}`).join(', ') || '—';
   const on = Object.entries(S.options).filter(([k, v]) => v && P.options[k]).map(([k]) => P.options[k].name);
+  const lay = layout(S, P, S.shape, lens());
   return [
-    `Форма: ${SHAPES[S.shape].name.toLowerCase()}, стіни ${wallsUsed().join(' + ')} мм`,
-    `Низ: ${list('lower')}`,
-    `Верх (висота ${S.upperH}): ${list('upper')}`,
-    `Пенали: ${list('tall')}`,
+    `Форма: ${SHAPES[S.shape].name.toLowerCase()}, стіни ${lens().join(' + ')} мм`,
+    `Низ і пенали: ${list('lower')}`,
+    `Висоти: приміщення ${heights(S, P).room}, низ ${heights(S, P).lowTop}, фартух ${P.apron}, верх ${heights(S, P).upH}${heights(S, P).corn ? `, ${heights(S, P).corn.name.toLowerCase()}` : ''}`,
+    `Верх: ${list('upper')}`,
     `Фасади: ${P.facade[S.facade]?.name} · Ручки: ${P.handles[S.handles]?.name}`,
-    `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name}`,
+    `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name} · Ящики: ${P.cost.drawers[S.drawers]?.name}`,
     on.length ? `Додатково: ${on.join(', ')}` : '',
-    `Зайнято: ${S.tall.reduce((a, m) => a + m.w, 0) + S.lower.reduce((a, m) => a + m.w, 0)} мм з ${wallsUsed().reduce((a, b) => a + b, 0)}`,
+    `Зайнято низом: ${lay.lowerEnd} з ${lay.cap} мм${S.lower.some((m) => m.own) || S.upper.some((m) => m.own) ? ' · * — нестандартна ширина' : ''}`,
   ].filter(Boolean);
 }
 
@@ -298,11 +629,12 @@ form.onsubmit = async (e) => {
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify({
         initData: inTg ? tg.initData : '',
+        photos,
         name: form.name.value.trim(),
         phone,
         comment: form.comment.value.trim(),
         total: `${money(r.low)} – ${money(r.high)} грн`,
-        lines: summaryLines(r),
+        lines: summaryLines(),
       }),
     }).then((x) => x.json());
     if (!res.ok) throw new Error(res.error || 'fail');

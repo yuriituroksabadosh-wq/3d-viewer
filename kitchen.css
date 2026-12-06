@@ -53,7 +53,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .k-scheme-card { position: sticky; top: 0; z-index: 5; padding: 10px 12px 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05); }
-.k-scheme { display: block; width: 100%; height: 118px; }
+.k-scheme { display: block; width: 100%; height: 210px; }
 .k-fit { margin: 4px 0 0; font-size: 13px; color: var(--hint); text-align: center; }
 .k-fit.bad { color: var(--danger); font-weight: 700; }
 .k-fit.good { color: var(--ok); }
@@ -143,6 +143,37 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-msg.ok { color: var(--ok); }
 
 @media (min-width: 760px) {
-  .k-scheme { height: 190px; }
+  .k-scheme { height: 340px; }
   .k-bar { padding-left: calc(50% - 344px); padding-right: calc(50% - 344px); }
 }
+
+/* v2: вид схеми, підказки, своя висота, чипи з ціною, свій розмір */
+.k-view { justify-content: center; margin-bottom: 4px; }
+.k-view .k-chip { padding: 4px 12px; min-height: 30px; font-size: 13px; }
+.k-hint { margin: -4px 0 10px; font-size: 13px; color: var(--hint); }
+.k-inline { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 13px; color: var(--hint); }
+.k-inline[hidden] { display: none; }
+.k-inline input { width: 110px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 16px; }
+.k-chips-price .k-chip { display: grid; text-align: left; border-radius: 12px; line-height: 1.2; padding: 7px 12px; }
+.k-chips-price .k-chip small { font-size: 12px; font-weight: 600; opacity: 0.75; }
+.k-row input.k-w { border: 1px solid var(--gold); border-radius: 10px; padding: 8px; width: 100%; min-width: 0; font-size: 15px; background: #fffaf2; }
+.k-row.tall .k-idx { color: var(--gold); }
+
+/* Фото в заявці */
+.k-sheet label.k-file {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px;
+  border: 1px dashed var(--gold); border-radius: 12px; color: var(--gold); font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.k-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.k-photos { display: flex; gap: 8px; flex-wrap: wrap; }
+.k-photos:empty { display: none; }
+.k-photo { position: relative; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+.k-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.k-photo button {
+  position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 15px; line-height: 1; cursor: pointer;
+}
+
+.k-heights { margin: 8px 0 4px; }
+.k-link { border: 0; background: none; color: var(--gold); font-weight: 700; padding: 4px 0 8px; cursor: pointer; }
+.k-link[hidden] { display: none; }
