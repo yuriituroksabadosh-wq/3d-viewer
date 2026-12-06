@@ -189,7 +189,12 @@ async function onUpdate(request, env) {
       }
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46');
+    // Конструктор кухні — і менеджеру (перевірити, як бачить клієнт)
+    if (/^(\/start|\/kitchen|кухня|конструктор)/i.test(text)) {
+      await reply('Конструктор кухні (так його бачить клієнт):', { reply_markup: startBtns });
+      return new Response('ok');
+    }
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні', { reply_markup: startBtns });
     return new Response('ok');
   }
 
