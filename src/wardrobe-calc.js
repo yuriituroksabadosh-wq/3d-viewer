@@ -221,10 +221,9 @@ export function estimateW(cfg, P, over = {}) {
     };
     for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
     prof += (lay.Wi / 1000) * (pr.rails?.[pc] || 0);
-    add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}, ${(P.pcolor?.[pc]?.name || '').toLowerCase()}`, prof);
     const closers = kd.n * (c.closer === 'both' ? 2 : c.closer === 'one' ? 1 : 0);
-    if (closers) add(`Дотягувачі: ${closers} шт`, Math.ceil(closers / 2) * C.closerKit);
-    add('Наповнення дверей', fill);
+    // Усе купе — одним рядком: профіль, рейки, ролики, дотягувачі, наповнення
+    add('Двері-купе', prof + Math.ceil(closers / 2) * C.closerKit + fill);
     if (lay.sf) cp(lay.topY, D, 2, e); // фасадні боковини — ДСП у декор
   } else {
     // Розпашні: фасади як на кухні (ДСП/AGT — лист «від–до» + крайка; МДФ — за м²), петлі за висотою, ручки
