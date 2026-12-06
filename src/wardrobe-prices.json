@@ -11,9 +11,25 @@
     "drawers": { "name": "Шухляди + полиці" }
   },
   "profile": {
-    "budget": { "name": "Відкритий профіль, срібло" },
-    "mid": { "name": "Закритий профіль Combi, срібло" },
-    "premium": { "name": "Чорний профіль, посилені ролики" }
+    "luxlite": { "name": "Люкс Лайт" },
+    "ray": { "name": "Ray" },
+    "compact": { "name": "Compact (Line, Flat, Trapeze)" },
+    "lux": { "name": "Люкс" },
+    "prestige": { "name": "Престиж" },
+    "combi": { "name": "Combi" },
+    "combiline": { "name": "Combi Line" },
+    "quadro": { "name": "Квадро" },
+    "slim": { "name": "Slim" }
+  },
+  "pcolor": {
+    "silver": { "name": "Срібло" },
+    "black": { "name": "Чорний" },
+    "white": { "name": "Білий" }
+  },
+  "closer": {
+    "none": { "name": "Без дотягу" },
+    "one": { "name": "Дотяг з одного боку" },
+    "both": { "name": "Дотяг з двох боків" }
   },
   "fill": {
     "dsp": { "name": "ДСП", "c": null },

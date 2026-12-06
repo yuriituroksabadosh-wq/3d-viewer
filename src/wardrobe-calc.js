@@ -204,12 +204,14 @@ export function estimateW(cfg, P, over = {}) {
     return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
   };
   if (lay.kupe) {
-    // Двері-купе на всю висоту: профіль (2 вертикалі + верх і низ), ролики, наповнення; рейки на всю ширину
-    const pr = C.profiles[c.profile] || C.profiles.mid;
+    // Двері-купе на всю висоту, як рахує Віяр: система за м² дверей (профіль, збирання, рейки), ролики на двері,
+    // дотягувачі комплектами по 2 (з одного боку — 1 на двері, з двох — 2); наповнення окремо
+    const pr = C.profiles[c.profile] || C.profiles.combi;
+    const pc = ['black', 'white'].includes(c.pcolor) ? c.pcolor : 'silver';
     const kd = kupeDoors(c, lay);
     let prof = 0, fill = 0;
     const door = (h, f) => {
-      prof += (2 * h / 1000) * pr.vert + (kd.w / 1000) * (pr.hTop + pr.hBot) + pr.rollers + C.doorMisc + C.doorWork;
+      prof += A(kd.w, h) * (pr.m2[pc] ?? pr.m2.silver) + pr.rollers;
       const a = A(kd.w - 30, h - 60);
       if (f === 'mirror') fill += a * C.mirrorM2 * C.glassK;
       else if (f === 'lacobel') fill += a * C.lacobelM2 * C.glassK;
@@ -218,8 +220,10 @@ export function estimateW(cfg, P, over = {}) {
       nDoors++;
     };
     for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
-    prof += (lay.Wi / 1000) * (pr.railTop + pr.railBot);
-    add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}`, prof);
+    prof += (lay.Wi / 1000) * (pr.rails?.[pc] || 0);
+    add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}, ${(P.pcolor?.[pc]?.name || '').toLowerCase()}`, prof);
+    const closers = kd.n * (c.closer === 'both' ? 2 : c.closer === 'one' ? 1 : 0);
+    if (closers) add(`Дотягувачі: ${closers} шт`, Math.ceil(closers / 2) * C.closerKit);
     add('Наповнення дверей', fill);
     if (lay.sf) cp(lay.topY, D, 2, e); // фасадні боковини — ДСП у декор
   } else {

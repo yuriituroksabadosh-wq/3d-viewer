@@ -14,10 +14,13 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'mid', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
+if (!P.profile[S.profile]) S.profile = DEFAULT.profile; // старі ключі профілів (budget/mid/premium)
+if (!P.closer[S.closer]) S.closer = 'none';
+if (!P.pcolor[S.pcolor]) S.pcolor = 'silver';
 if (typeof S.antresol !== 'number') S.antresol = S.antresol ? 450 : 0;
 for (const k of ['sidesF', 'frame', 'frameW', 'antSecs', 'cdecor']) if (S[k] === undefined) S[k] = DEFAULT[k];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
@@ -270,7 +273,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
 }).then((x) => x.json());
 const cfgOf = () => ({
   type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
-  profile: S.profile, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
+  profile: S.profile, pcolor: S.pcolor, closer: S.closer, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
 });
 const active = () => Q.until > Date.now();
 const shown = () => active() && Q.res;
@@ -510,6 +513,8 @@ function render() {
   $('swing-box').hidden = kupe;
   if (kupe) {
     chips($('profile'), Object.entries(P.profile).map(([k, v]) => [k, v.name, chipSub('profile', k)]), () => S.profile, (k) => { S.profile = k; });
+    chips($('pcolor'), Object.entries(P.pcolor).map(([k, v]) => [k, v.name, chipSub('pcolor', k)]), () => S.pcolor, (k) => { S.pcolor = k; });
+    chips($('closer'), Object.entries(P.closer).map(([k, v]) => [k, v.name, chipSub('closer', k)]), () => S.closer, (k) => { S.closer = k; });
     const lay = layoutW(S), dr = kupeDoorRange(lay.Wi), wOf = (k) => Math.round((lay.Wi + 30 * (k - 1)) / k);
     chips($('doors-n'), [[0, `Авто · ${kupeDoors({ ...S, doorsN: 0 }, lay).n}`], ...dr.ns.map((k) => [k, `${k} двері`, `по ${wOf(k)} мм`])], () => (dr.ns.includes(S.doorsN) ? S.doorsN : 0), (k) => { S.doorsN = k; });
     const n = kupeDoors(S, lay).n;
@@ -625,7 +630,7 @@ function summaryLines() {
     [S.frame === 'f18' ? 'обрамлення 18 мм зліва, справа, зверху' : S.frame === 'f70' ? `обрамлення планкою ${S.frameW} мм зліва, справа, зверху` : '', S.sidesF ? 'фасадні боковини' : ''].filter(Boolean).join(', ').replace(/^./, (ch) => ch.toUpperCase()),
     `Секції: ${lay.sections.map((s) => `${s.i + 1} ${P.sections[s.type]?.name.toLowerCase()} ${Math.round(s.w)}${S.sections[s.i].w > 0 ? '*' : ''}`).join(', ')}`,
     kupe
-      ? `Двері-купе: ${kupeDoors(S).n} шт, ${P.profile[S.profile]?.name.toLowerCase()} · ${S.fills.slice(0, kupeDoors(S).n).map((f, i) => `${i + 1} ${P.fill[f]?.name.toLowerCase()}`).join(', ')}`
+      ? `Двері-купе: ${kupeDoors(S).n} шт, профіль ${P.profile[S.profile]?.name} ${P.pcolor[S.pcolor]?.name.toLowerCase()}, ${P.closer[S.closer]?.name.toLowerCase()} · ${S.fills.slice(0, kupeDoors(S).n).map((f, i) => `${i + 1} ${P.fill[f]?.name.toLowerCase()}`).join(', ')}`
       : `Двері: ${swingDoors(S).length} шт, ${P.facade[S.facade]?.name} · петлі ${P.hardware[S.hardware]?.name}`,
     `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}`,
     S.sections.some((s) => s.w > 0) ? '* — ширина задана вручну' : '',
