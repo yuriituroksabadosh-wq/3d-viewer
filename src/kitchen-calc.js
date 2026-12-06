@@ -162,7 +162,6 @@ export function estimate(cfg, P, over = {}) {
     if (l) l.sum += cost * k; else lines.push({ name, sum: cost * k });
   };
   const FUR = 'Фурнітура: петлі, ящики, кріплення';
-  const EXTRA = 'Додатково';
   add('Корпуси', carcMat + carcSrv);
   // Кріплення на кухню — у межах fixMin…fixMax (з націнкою це ~4–6 тис.), росте з кількістю модулів
   if (s.misc > 0) add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc * C.fixK)));
@@ -177,12 +176,18 @@ export function estimate(cfg, P, over = {}) {
   add('Стільниця', (wt || 0) * (lowerLen / 1000));
   if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3));
   else add('Накладні ручки', C.handle * fronts);
-  const cn = C.cornice[c.cornice];
-  add(EXTRA, (cn || 0) * ((upperLen + tallLen) / 1000));
+  // Опції одним рядком, назва перелічує вибране: «Підсвітка, сушка, лоток, карниз»
+  const cn = C.cornice[c.cornice] || 0;
   const o = c.options || {};
-  if (o.led) add(EXTRA, C.ledM * (upperLen / 1000));
-  if (o.drying) add(EXTRA, C.drying);
-  if (o.tray) add(EXTRA, C.tray * Math.max(1, drawerMods));
+  const ex = [];
+  if (o.led && upperLen) ex.push(['підсвітка', C.ledM * (upperLen / 1000)]);
+  if (o.drying) ex.push(['сушка', C.drying]);
+  if (o.tray) ex.push(['лоток для приборів', C.tray * Math.max(1, drawerMods)]);
+  if (cn && upperLen + tallLen) ex.push([c.cornice === 'c18' ? 'планка до стелі' : 'карниз', cn * ((upperLen + tallLen) / 1000)]);
+  if (ex.length) {
+    const t = ex.map((e) => e[0]).join(', ');
+    add(t[0].toUpperCase() + t.slice(1), ex.reduce((a, e) => a + e[1], 0));
+  }
   const rank = (n) => ['Корпуси', 'Фасади', 'Фурнітура', 'Стільниця'].findIndex((p) => n.startsWith(p)) + 1 || 9;
   lines.sort((x, y) => rank(x.name) - rank(y.name));
   const total = lines.reduce((a, l) => a + l.sum, 0);
