@@ -14,12 +14,12 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, led: false, profile: 'mid', fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'mid', fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
 if (typeof S.antresol !== 'number') S.antresol = S.antresol ? 450 : 0;
-for (const k of ['sidesF', 'frame', 'frameW']) if (S[k] === undefined) S[k] = DEFAULT[k];
+for (const k of ['sidesF', 'frame', 'frameW', 'antSecs', 'cdecor']) if (S[k] === undefined) S[k] = DEFAULT[k];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
 
 const money = (n) => Math.round(n).toLocaleString('uk-UA').replace(/ /g, ' ');
@@ -44,7 +44,9 @@ function chips(el, items, get, set) {
 // ---------- Декори: ДСП корпусу й дверей (купе) або фасадів (розпашна) ----------
 const decorList = () => (S.type === 'kupe' ? KP.decors.kronospan : KP.decors[S.facade] || KP.decors.kronospan);
 const decor = () => decorList().find((d) => d.k === S.decor) || decorList()[0];
-const carcDecor = () => (S.type === 'kupe' || /^(kronospan|egger)$/.test(S.facade) ? decor() : KP.decors.carcass[0]);
+// Корпус (всередині) — окремий колір ДСП, зазвичай простіший за фасади
+const carcList = [...KP.decors.carcass, ...KP.decors.kronospan].filter((d, i, a) => a.findIndex((x) => x.k === d.k) === i);
+const carcDecor = () => carcList.find((d) => d.k === S.cdecor) || carcList[0];
 const dark = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) < 110; };
 const TEX = {};
 function tex(d) {
@@ -125,14 +127,15 @@ function draw(svg, view) {
   };
   // Обрамлення (зліва, справа, зверху) і фасадні боковини — видно спереду в обох видах
   const trims = () => {
-    if (lay.sf) { const f = lay.kupe ? fc : fd; pan(lay.fw, 0, lay.sf, topY, f); pan(W - lay.fw - lay.sf, 0, lay.sf, topY, f); }
-    if (lay.fw) { pan(0, 0, lay.fw, H); pan(W - lay.fw, 0, lay.fw, H); pan(lay.fw, H - lay.fw, W - 2 * lay.fw, lay.fw); }
+    if (lay.sf) { pan(lay.fw, 0, lay.sf, topY, fd); pan(W - lay.fw - lay.sf, 0, lay.sf, topY, fd); }
+    if (lay.fw) { pan(0, 0, lay.fw, H, fd); pan(W - lay.fw, 0, lay.fw, H, fd); pan(lay.fw, H - lay.fw, W - 2 * lay.fw, lay.fw, fd); }
   };
   if (view === 'inside') {
     rect(ix0, y0, Wi, lay.Hi, 'back');
     if (antH) rect(ix0, mainTop + T, Wi, antH - 2 * T, 'back');
     boxes();
-    for (const x of lay.parts) { pan(x, y0, T, y1 - y0); if (antH) pan(x, mainTop + T, T, antH - 2 * T); }
+    for (const x of lay.parts) pan(x, y0, T, y1 - y0);
+    for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T);
     for (const s of lay.sections) {
       for (const y of s.shelves) pan(s.x, y, s.w, T);
       for (const y of s.rods) {
@@ -168,7 +171,6 @@ function draw(svg, view) {
       const x = kd.x0 + i * (kd.w - 30);
       const f = S.fills[i] || 'dsp';
       door(x, kd.y, kd.h, f);
-      if (kd.aH) door(x, kd.ay, kd.aH, f === 'combo' ? 'dsp' : f);
     }
   } else {
     boxes();
@@ -252,7 +254,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
   method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
 }).then((x) => x.json());
 const cfgOf = () => ({
-  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
+  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
   profile: S.profile, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
 });
 const active = () => Q.until > Date.now();
@@ -475,6 +477,9 @@ function render() {
     : S.type === 'kupe' ? 'Глибина купе з дверима: 100 мм забирають рейки, полиці — на решту.' : 'Глибина корпусу без дверей.';
   for (const k of ['W', 'H', 'D']) { const el = $(k); if (document.activeElement !== el) el.value = S[k]; }
   chips($('antresol'), [[0, 'Без'], [350, '350 мм'], [450, '450 мм'], [600, '600 мм']], () => S.antresol, (k) => { S.antresol = +k; });
+  $('ant-box').hidden = !S.antresol;
+  if (document.activeElement !== $('antH')) $('antH').value = S.antresol || 450;
+  chips($('antSecs'), [[0, 'Як унизу'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], () => S.antSecs, (k) => { S.antSecs = +k; });
   chips($('frame'), [['none', 'Без'], ['f18', '18 мм по периметру'], ['f70', 'Планка від 70 мм']], () => S.frame, (k) => { S.frame = k; });
   $('frameW-wrap').hidden = S.frame !== 'f70';
   if (document.activeElement !== $('frameW')) $('frameW').value = S.frameW;
@@ -508,7 +513,10 @@ function render() {
     chips($('hardware'), Object.entries(P.hardware).map(([k, v]) => [k, v.name, chipSub('hardware', k)]), () => S.hardware, (k) => { S.hardware = k; });
   }
   if (!decorList().some((d) => d.k === S.decor)) S.decor = decorList()[0].k;
-  $('decor-cap').textContent = kupe ? 'Колір корпусу й ДСП на дверях' : /^(kronospan|egger)$/.test(S.facade) ? 'Колір шафи' : 'Колір фасадів';
+  $('decor-cap').textContent = kupe ? 'Колір ДСП на дверях і обрамлення' : 'Колір фасадів';
+  if (!S.cdecor) S.cdecor = carcList[0].k;
+  swatches($('cdecor'), carcList, () => carcDecor().k, (k) => { S.cdecor = k; });
+  $('cdecor-name').textContent = `· ${carcDecor().name}`;
   swatches($('decor'), decorList(), () => S.decor, (k) => { S.decor = k; });
   $('decor-name').textContent = `· ${decor().name}`;
   $('decor-note').hidden = kupe || !/^mdf_paint/.test(S.facade);
@@ -518,6 +526,7 @@ function render() {
 }
 
 for (const k of ['W', 'H', 'D']) $(k).onchange = () => { S[k] = +$(k).value; if (k === 'W') for (const s of S.sections) s.w = s.w > 0 ? s.w : 0; render(); };
+$('antH').onchange = () => { S.antresol = clamp($('antH').value, 300, 800, 450); render(); };
 $('sidesF').onchange = () => { S.sidesF = $('sidesF').checked; render(); };
 $('frameW').onchange = () => { S.frameW = clamp($('frameW').value, 70, 300, 70); render(); };
 $('led').onchange = () => { S.led = $('led').checked; render(); };
@@ -593,13 +602,13 @@ function summaryLines() {
   const lay = layoutW(S);
   const kupe = S.type === 'kupe';
   return [
-    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм` : ''}`,
+    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм${S.antSecs ? ` (${S.antSecs} секц.)` : ''}` : ''}`,
     [S.frame === 'f18' ? 'обрамлення 18 мм зліва, справа, зверху' : S.frame === 'f70' ? `обрамлення планкою ${S.frameW} мм зліва, справа, зверху` : '', S.sidesF ? 'фасадні боковини' : ''].filter(Boolean).join(', ').replace(/^./, (ch) => ch.toUpperCase()),
     `Секції: ${lay.sections.map((s) => `${s.i + 1} ${P.sections[s.type]?.name.toLowerCase()} ${Math.round(s.w)}${S.sections[s.i].w > 0 ? '*' : ''}`).join(', ')}`,
     kupe
       ? `Двері-купе: ${kupeDoors(S).n} шт, ${P.profile[S.profile]?.name.toLowerCase()} · ${S.fills.slice(0, kupeDoors(S).n).map((f, i) => `${i + 1} ${P.fill[f]?.name.toLowerCase()}`).join(', ')}`
       : `Двері: ${swingDoors(S).length} шт, ${P.facade[S.facade]?.name} · петлі ${P.hardware[S.hardware]?.name}`,
-    `Колір: ${decor().name}${S.led ? ' · LED-підсвітка' : ''}`,
+    `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}`,
     S.sections.some((s) => s.w > 0) ? '* — ширина задана вручну' : '',
   ].filter(Boolean);
 }

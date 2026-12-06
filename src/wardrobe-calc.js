@@ -9,7 +9,7 @@ const SH_STEP = 350; // крок полиць
 const RETURN = 100; // заворот планки обрамлення для кріплення
 
 /** Висота антресолі: число (0 / 350 / 450 / 600); стара галочка true = 450. */
-const antOf = (c) => (typeof c.antresol === 'number' ? c.antresol : c.antresol ? 450 : 0);
+const antOf = (c) => { const v = typeof c.antresol === 'number' ? c.antresol : c.antresol ? 450 : 0; return v > 0 ? Math.min(800, Math.max(300, v)) : 0; };
 /** Ширина обрамлення: 18 — панель 18 мм на всю глибину; планка — від 70 мм. */
 const frameOf = (c) => (c.frame === 'f18' ? 18 : c.frame === 'f70' ? Math.max(70, Math.round(+c.frameW || 70)) : 0);
 
@@ -66,31 +66,38 @@ export function layoutW(c) {
     return sec;
   });
   const parts = out.slice(0, -1).map((s) => s.x + s.w); // ліва грань кожної перегородки
+  // Антресоль: свої секції (antSecs) або як унизу (0)
+  const an = Math.min(6, Math.max(0, Math.round(+c.antSecs || 0)));
+  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w }));
+  if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw })); }
+  const aparts = antH ? antSections.slice(0, -1).map((s) => s.x + s.w) : [];
   return {
     T, PLINTH, kupe, fw, sf, sides, back, bx0, BW, topY, antH, mainTop, ix0, Wi, Hi, y0, y1, D, Dsh,
-    sections: out, parts, over, clear, free: sides,
+    sections: out, parts, antSections, aparts, over, clear, free: sides,
   };
 }
 
-/** Двері-купе: кількість і розмір (перехлест 30 мм); у антресолі — свої двері тієї ж кількості. */
+/** Двері-купе: кількість і розмір (перехлест 30 мм); завжди на всю висоту — антресоль за ними. */
 export function kupeDoors(c, lay = layoutW(c)) {
   const n = Math.min(6, Math.max(2, Math.ceil(lay.Wi / 1000)));
-  return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.y1 - PLINTH - 10, ay: lay.mainTop + 5, aH: lay.antH ? lay.antH - T - 10 : 0 };
+  return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
 }
 
-/** Двері розпашної: на секцію 1 (до 600) або 2; антресоль — окремі двері над кожною секцією. Накладні на корпус. */
+/** Двері розпашної: на секцію 1 (до 600) або 2; антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
 export function swingDoors(c, lay = layoutW(c)) {
   const doors = [];
-  const rows = [[PLINTH, lay.mainTop]];
-  if (lay.antH) rows.push([lay.mainTop, lay.topY]);
-  for (const s of lay.sections) {
-    const k = s.w > 600 ? 2 : 1;
-    let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
-    if (s.i === 0) x0 = lay.bx0;
-    if (s.i === lay.sections.length - 1) x1 = lay.bx0 + lay.BW;
-    const w = (x1 - x0) / k;
-    for (const [a, b] of rows) for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? s.i % 2 === 1 : j === 1 });
-  }
+  const row = (secs, a, b) => {
+    for (const s of secs) {
+      const k = s.w > 600 ? 2 : 1;
+      let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
+      if (s.i === 0) x0 = lay.bx0;
+      if (s.i === secs.length - 1) x1 = lay.bx0 + lay.BW;
+      const w = (x1 - x0) / k;
+      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? s.i % 2 === 1 : j === 1 });
+    }
+  };
+  row(lay.sections, PLINTH, lay.mainTop);
+  if (lay.antH) row(lay.antSections, lay.mainTop, lay.topY);
   return doors;
 }
 
@@ -139,10 +146,10 @@ export function estimateW(cfg, P, over = {}) {
   if (lay.antH) {
     if (lay.sides) cp(lay.antH, D, 2);
     cp(lay.Wi, D, 2);
-    cp(lay.antH - 2 * T, Dp, lay.parts.length);
+    cp(lay.antH - 2 * T, Dp, lay.aparts.length);
     if (lay.back) { q.hdf += A(lay.BW, lay.antH); q.hdfP += L(lay.BW, lay.antH); }
-    q.holes += 16 + lay.parts.length * 4;
-    s.misc += C.fixings * (2 + lay.parts.length);
+    q.holes += 16 + lay.aparts.length * 4;
+    s.misc += C.fixings * (2 + lay.aparts.length);
   }
   for (const sec of lay.sections) {
     cp(sec.w - 2, lay.Dsh - 20, sec.shelves.length);
@@ -186,7 +193,7 @@ export function estimateW(cfg, P, over = {}) {
     return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
   };
   if (lay.kupe) {
-    // Двері-купе: профіль (2 вертикалі + верх і низ), ролики, наповнення; рейки на всю ширину — окремо для антресолі
+    // Двері-купе на всю висоту: профіль (2 вертикалі + верх і низ), ролики, наповнення; рейки на всю ширину
     const pr = C.profiles[c.profile] || C.profiles.mid;
     const kd = kupeDoors(c, lay);
     let prof = 0, fill = 0;
@@ -201,7 +208,6 @@ export function estimateW(cfg, P, over = {}) {
     };
     for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
     prof += (lay.Wi / 1000) * (pr.railTop + pr.railBot);
-    if (kd.aH) { for (let i = 0; i < kd.n; i++) door(kd.aH, (c.fills || [])[i] === 'combo' ? 'dsp' : (c.fills || [])[i] || 'dsp'); prof += (lay.Wi / 1000) * (pr.railTop + pr.railBot); }
     add(`Двері-купе: ${P.profile?.[c.profile]?.name || 'профіль'}`, prof);
     add('Наповнення дверей', fill);
     if (lay.sf) cp(lay.topY, D, 2, e); // фасадні боковини — ДСП у декор
