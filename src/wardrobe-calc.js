@@ -1,3 +1,4 @@
+import { drawerPrice } from './drawer-price.js';
 // Розрахунок шафи (купе або розпашна, окремо стояча або в нішу) — спільний для сторінки (схема) і воркера (ціна).
 // Розміри в мм. Осі: x — ширина зліва направо, y — висота від підлоги.
 // Габарит W×H — загальний: разом з обрамленням (зліва, справа, зверху) і фасадними боковинами.
@@ -177,7 +178,7 @@ export function estimateW(cfg, P, over = {}) {
       }
       cp(sec.w - 4, 196, n); // фасадики ящиків у декор корпусу
       q.holes += n * V.holesDrawer;
-      s.drawers += n * dk.price;
+      s.drawers += n * drawerPrice(dk, lay.Dsh);
     }
   }
   // Обрамлення по 3 сторонах (зліва, справа, зверху): 18 — смуга ДСП торцем наперед (RETURN у глибину);
@@ -194,11 +195,12 @@ export function estimateW(cfg, P, over = {}) {
   const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const k = C.markup;
   const lines = [];
-  const add = (name, cost) => {
+  const add = (name, cost, kk = k) => {
     if (!(cost > 0)) return;
     const l = lines.find((x) => x.name === name);
-    if (l) l.sum += cost * k; else lines.push({ name, sum: cost * k });
+    if (l) l.sum += cost * kk; else lines.push({ name, sum: cost * kk });
   };
+  const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
   add(lay.antH ? 'Корпус, антресоль і полиці' : 'Корпус і полиці', carcMat + carcSrv);
   let dLo = 0, dHi = 0, nDoors = 0;
   const fr = C.facades[c.facade] || Object.values(C.facades)[0];
@@ -247,8 +249,8 @@ export function estimateW(cfg, P, over = {}) {
   }
   add(lay.fw ? (lay.sf && lay.kupe ? 'Фасадні боковини й обрамлення' : 'Обрамлення') : 'Фасадні боковини', panelCost(e));
   const FUR = 'Фурнітура: штанги, ящики, петлі, кріплення';
-  add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.legs);
-  add(FUR, s.rods + s.drawers + s.hinges + s.handles);
+  add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.legs, hk);
+  add(FUR, s.rods + s.drawers + s.hinges + s.handles, hk);
   if (c.led) add('Підсвітка', C.ledM * (lay.Wi / 1000) + C.ledKit);
   const total = lines.reduce((a, l) => a + l.sum, 0);
   const fSpread = ((dHi - dLo) / 2) * k;

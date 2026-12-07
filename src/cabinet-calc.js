@@ -1,3 +1,4 @@
+import { drawerPrice } from './drawer-price.js';
 // Розрахунок тумб і комодів (комод, підвісна тумба, приліжкова, навісна у ванну) — спільний для сторінки (схема) і воркера (ціна).
 // Розміри в мм. Осі: x — ширина зліва направо, y — висота від підлоги (у навісних — від низу тумби).
 // Габарит W×H — загальний, разом з ніжками/цоколем. Фасади накладні на весь корпус.
@@ -145,7 +146,7 @@ export function estimateC(cfg, P, over = {}) {
         q.hdf += n * A(sec.w - 80, dd); q.hdfP += n * L(sec.w - 80, dd);
       } else { q.hdf += n * A(sec.w - 80, dd); q.hdfP += n * L(sec.w - 80, dd); }
       q.holes += n * V.holesDrawer;
-      s.drawers += n * dr.price;
+      s.drawers += n * drawerPrice(dr, D);
     }
   }
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;

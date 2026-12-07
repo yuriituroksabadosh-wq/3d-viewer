@@ -1,3 +1,4 @@
+import { drawerPrice } from './drawer-price.js';
 // Розрахунок конструктора кухні: модулі → орієнтовна ціна «під ключ» (вилка) і розкладка по стінах.
 // Ціни — kitchen-prices.json.
 
@@ -111,9 +112,9 @@ export function estimate(cfg, P, over = {}) {
       fp(w, fH / n, n);
       fronts += n;
       q.holes += n * V.holesDrawer;
-      s.drawers += n * dr.price;
+      s.drawers += n * drawerPrice(dr, D);
       if (dr.box) { cp(D - 60, 150, 2 * n); cp(w - 80, 150, 2 * n); back(w - 80, D - 60, n); }
-    } else if (m.type === 'oven') { fp(w, 160); fronts++; q.holes += V.holesDrawer; s.drawers += dr.price; }
+    } else if (m.type === 'oven') { fp(w, 160); fronts++; q.holes += V.holesDrawer; s.drawers += drawerPrice(dr, D); }
     else if (m.type === 'corner') { cp(bw, D - 20); q.holes += V.holesShelf; doors(1, m.f || 500, fH); }
     else if (m.type === 'cargo') { doors(1, w, fH); s.hinges -= 2 * C.hinge[tier]; q.fHoles -= 2; s.kits += C.cargo[tier]; }
     else { if (m.type !== 'sink') { cp(w, D - 20); q.holes += V.holesShelf; } doors(n, w / n, fH); }
@@ -157,26 +158,27 @@ export function estimate(cfg, P, over = {}) {
   const fLo = facadeCost(0), fHi = facadeCost(1);
   const k = C.markup;
   const lines = [];
-  const add = (name, cost) => {
+  const add = (name, cost, kk = k) => {
     if (!(cost > 0)) return;
     const l = lines.find((x) => x.name === name);
-    if (l) l.sum += cost * k; else lines.push({ name, sum: cost * k });
+    if (l) l.sum += cost * kk; else lines.push({ name, sum: cost * kk });
   };
+  const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
   const FUR = 'Фурнітура: петлі, ящики, кріплення';
   add('Корпуси', carcMat + carcSrv);
   // Кріплення на кухню — у межах fixMin…fixMax (з націнкою це ~4–6 тис.), росте з кількістю модулів
-  if (s.misc > 0) add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc * C.fixK)));
-  add(FUR, s.kits);
+  if (s.misc > 0) add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc * C.fixK)), hk);
+  add(FUR, s.kits, hk);
   const FAC = `Фасади: ${P.facade[c.facade]?.name || ''}`;
   add(FAC, (fLo + fHi) / 2);
   add(FAC, q.glass * C.glassM2);
-  add(FUR, s.hinges);
-  add(FUR, s.lifts);
-  add(FUR, s.drawers);
+  add(FUR, s.hinges, hk);
+  add(FUR, s.lifts, hk);
+  add(FUR, s.drawers, hk);
   const wt = C.worktop[c.worktop];
   add('Стільниця', (wt || 0) * (lowerLen / 1000));
-  if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3));
-  else add('Накладні ручки', C.handle * fronts);
+  if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3), hk);
+  else add('Накладні ручки', C.handle * fronts, hk);
   // Опції одним рядком, назва перелічує вибране: «Підсвітка, сушка, лоток, карниз»
   // Планка до стелі / карниз — як обрамлення шафи: 18 — смуга ДСП торцем наперед (RETURN у глибину);
   // карниз h — та сама смуга RETURN + лицьова планка завширшки h. ДСП, крайка й порізка — по Віяру
