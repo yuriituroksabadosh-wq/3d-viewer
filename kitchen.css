@@ -217,3 +217,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Шафа: попередження (широкі полиці тощо) */
 .w-page .k-warn { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--gold-soft); font-size: 13px; line-height: 1.4; }
 .w-page .k-warn[hidden] { display: none; }
+.w-page .k-row .k-sub { grid-column: 2 / 5; display: flex; gap: 6px; }
+.w-page .k-row .k-sub select { flex: 1; min-width: 0; }

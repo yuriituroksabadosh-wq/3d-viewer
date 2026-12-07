@@ -535,7 +535,7 @@ function wardrobeCfg(c) {
     W: num(c.W, 800, 4800, 2400), H: num(c.H, 1800, 3000, 2600), D: num(c.D, 350, 800, 600),
     antresol: c.antresol === true ? 450 : Math.min(800, Math.max(0, Math.round(+c.antresol || 0))), antSecs: Math.min(6, Math.max(0, Math.round(+c.antSecs || 0))), antShelf: !!c.antShelf, antOpen: c.antOpen === 'lift' ? 'lift' : 'push', carcass: ['egger', 'facade'].includes(c.carcass) ? c.carcass : 'kronospan', sidesF: !!c.sidesF,
     frame: ['f18', 'f70'].includes(c.frame) ? c.frame : 'none', frameW: Math.min(300, Math.max(70, Math.round(+c.frameW || 70))), led: !!c.led, profile: s(c.profile), closer: ['one', 'both'].includes(c.closer) ? c.closer : 'none', pcolor: ['black', 'white'].includes(c.pcolor) ? c.pcolor : 'silver', doorsN: Math.min(6, Math.max(0, Math.round(+c.doorsN || 0))), facade: s(c.facade), hardware: s(c.hardware), drawerKit: s(c.drawerKit),
-    sections: (Array.isArray(c.sections) ? c.sections.slice(0, 8) : []).map((x) => ({ type: s(x && x.type), w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '' })),
+    sections: (Array.isArray(c.sections) ? c.sections.slice(0, 8) : []).map((x) => ({ type: s(x && x.type), w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '', sh: x && x.sh != null && x.sh !== '' && Number.isFinite(+x.sh) ? Math.min(12, Math.max(0, Math.round(+x.sh))) : null })),
     fills: (Array.isArray(c.fills) ? c.fills.slice(0, 6) : []).map((x) => s(x)),
   };
   return cfg;

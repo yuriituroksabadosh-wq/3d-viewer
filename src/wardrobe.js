@@ -3,7 +3,7 @@
 // номер через бота, 2 безкоштовні прорахунки (окремо від кухні), далі оплата; PDF і заявка менеджеру.
 import P from './wardrobe-prices.json';
 import KP from './kitchen-prices.json';
-import { layoutW, swingDoors, kupeDoors, kupeDoorRange, autofillW } from './wardrobe-calc.js';
+import { layoutW, swingDoors, kupeDoors, kupeDoorRange, autofillW, SH_TYPES, DOOR_MAX } from './wardrobe-calc.js';
 import { NOTIFY_URL } from './notify.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
 import { brandHeader } from './brand-pdf.js';
@@ -265,7 +265,7 @@ function rows() {
     const type = document.createElement('select');
     type.setAttribute('aria-label', `Секція ${i + 1}: наповнення`);
     for (const [k, d] of Object.entries(P.sections)) type.add(new Option(d.name, k, false, k === s.type));
-    type.onchange = () => { s.type = type.value; render(); };
+    type.onchange = () => { s.type = type.value; s.sh = null; render(); };
     const w = document.createElement('input');
     w.type = 'number';
     w.inputMode = 'numeric';
@@ -285,16 +285,34 @@ function rows() {
     del.disabled = S.sections.length <= 1;
     del.onclick = () => { S.sections.splice(i, 1); render(); };
     r.append(idx, type, w, del);
+    const sub = document.createElement('div');
+    sub.className = 'k-sub';
+    if (SH_TYPES.includes(s.type)) {
+      // Кількість полиць: авто або своя (рахуємо всі полиці секції)
+      const n = (sh) => layoutW({ ...S, sections: S.sections.map((x, j) => (j === i ? { ...x, sh } : x)) }).sections[i]?.shelves.length || 0;
+      const fixed = n(0), auto = n(null), max = n(12) - fixed;
+      const sh = document.createElement('select');
+      sh.setAttribute('aria-label', `Секція ${i + 1}: кількість полиць`);
+      const word = (k) => (k % 10 === 1 && k % 100 !== 11 ? 'полиця' : [2, 3, 4].includes(k % 10) && ![12, 13, 14].includes(k % 100) ? 'полиці' : 'полиць');
+      sh.add(new Option(`Полиці: авто (${auto})`, '', false, !Number.isFinite(s.sh)));
+      for (let k = 0; k <= max; k++) sh.add(new Option(`${k + fixed} ${word(k + fixed)}`, String(k), false, s.sh === k));
+      sh.onchange = () => { s.sh = sh.value === '' ? null : +sh.value; render(); };
+      sub.append(sh);
+    }
     if (S.type === 'swing') {
       // Двері секції: авто, одні з петлями зліва/справа, дві
       const dr = document.createElement('select');
       dr.className = 'k-dr';
       dr.setAttribute('aria-label', `Секція ${i + 1}: двері`);
-      const auto = (lay.sections[i]?.w || 0) > 600 ? '2 двері' : '1 двері';
-      for (const [k, t] of [['', `Двері: авто (${auto})`], ['L', '1 двері, петлі зліва'], ['R', '1 двері, петлі справа'], ['2', '2 двері']]) dr.add(new Option(t, k, false, k === (s.dr || '')));
+      const n = swingDoors({ ...S, sections: S.sections.map((x, j) => (j === i ? { ...x, dr: '' } : x)) }, lay).filter((d) => d.sec === i && !d.top).length;
+      const one = n <= 1; // одні двері — лише якщо секція не ширша за фасад 700
+      if (!one && (s.dr === 'L' || s.dr === 'R')) s.dr = '';
+      for (const [k, t] of [['', `Двері: авто (${n} двері)`], ...(one ? [['L', '1 двері, петлі зліва'], ['R', '1 двері, петлі справа'], ['2', '2 двері']] : [])]) dr.add(new Option(t, k, false, k === (s.dr || '')));
+      if (!one) dr.title = `Фасад не ширший за ${DOOR_MAX} мм`;
       dr.onchange = () => { s.dr = dr.value; render(); };
-      r.append(dr);
+      sub.append(dr);
     }
+    if (sub.children.length) r.append(sub);
     box.append(r);
   });
 }

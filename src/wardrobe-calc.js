@@ -7,6 +7,9 @@ import { drawerPrice } from './drawer-price.js';
 const T = 18; // ДСП корпусу
 const PLINTH = 70; // цоколь
 const SH_STEP = 350; // крок полиць
+export const DOOR_MAX = 700; // максимальна ширина фасаду розпашної
+const SH_MIN = 180; // мінімальний проміжок між полицями, коли кількість задає клієнт
+export const SH_TYPES = ['shelves', 'open', 'rodShelves', 'drawers']; // секції, де можна змінити кількість полиць
 const RETURN = 100; // заворот планки обрамлення для кріплення
 const STIFF_W = 1000; // ширша секція — полиці з планкою жорсткості спереду
 const STIFF_H = 70;
@@ -80,7 +83,11 @@ export function layoutW(c) {
     const sec = { i, type: s.type, open: s.type === 'open', dr: s.dr || '', x, w, shelves: [], rods: [], drawers: [] };
     const shelf = (y) => sec.shelves.push(Math.round(y));
     const rod = (y) => sec.rods.push(Math.round(y));
-    const evenShelves = (from, to) => { const k = Math.max(1, Math.floor((to - from) / SH_STEP)); for (let j = 1; j <= k; j++) { const y = from + ((to - from) * j) / (k + 1); if (to - y > 120) shelf(y); } };
+    const nSh = Number.isFinite(s.sh) ? s.sh : null; // кількість полиць від клієнта (null — авто)
+    const evenShelves = (from, to) => {
+      if (nSh != null) { const k = Math.max(0, Math.min(nSh, Math.floor((to - from) / SH_MIN) - 1)); for (let j = 1; j <= k; j++) shelf(from + ((to - from) * j) / (k + 1)); return; }
+      const k = Math.max(1, Math.floor((to - from) / SH_STEP)); for (let j = 1; j <= k; j++) { const y = from + ((to - from) * j) / (k + 1); if (to - y > 120) shelf(y); }
+    };
     const hat = (h) => { const ys = top - Math.min(h, zone * 0.2); shelf(ys); return ys; }; // полиця для шапок над штангою
     if (s.type === 'shelves' || s.type === 'open') evenShelves(y0, top); // open — відкриті полиці, без дверей
     else if (s.type === 'rod') { const ys = hat(400); rod(ys - 70); }
@@ -144,18 +151,19 @@ export function kupeDoors(c, lay = layoutW(c)) {
   return { n, x0: sp.x0, span: sp.w, w: Math.round((sp.w + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
 }
 
-/** Двері розпашної: на секцію 1 (до 600) або 2, або як задав клієнт (dr: L/R — одні двері з петлями зліва/справа, 2 — дві); антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
+/** Двері розпашної: фасад не ширший за DOOR_MAX (700) — на секцію 1, 2 або більше, або як задав клієнт (dr: L/R — одні двері з петлями зліва/справа, 2 — дві); антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
 export function swingDoors(c, lay = layoutW(c)) {
   const doors = [];
   const row = (secs, a, b) => {
     for (const s of secs) {
       if (s.open) continue; // відкрита секція — без фасаду
-      const k = s.one ? 1 : s.dr === '2' ? 2 : s.dr === 'L' || s.dr === 'R' ? 1 : s.w > 600 ? 2 : 1;
       let x0 = s.x - (s.jl ? T : T / 2), x1 = s.x + s.w + (s.jr ? T : T / 2);
       if (s.i === 0) x0 = lay.bx0;
       if (s.i === secs.length - 1) x1 = lay.bx0 + lay.BW;
+      const need = Math.max(1, Math.ceil((x1 - x0 - 3) / DOOR_MAX)); // фасад не ширший за 700
+      const k = s.one || s.dr === 'L' || s.dr === 'R' || !s.dr ? need : Math.max(2, need);
       const w = (x1 - x0) / k;
-      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? (s.dr ? s.dr === 'R' : s.i % 2 === 1) : j === 1 });
+      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? (s.dr ? s.dr === 'R' : s.i % 2 === 1) : j >= k / 2 });
     }
   };
   row(lay.sections, PLINTH, lay.mainTop);
@@ -297,7 +305,7 @@ export function estimateW(cfg, P, over = {}) {
     // Розпашні: фасади як на кухні (ДСП/AGT — лист «від–до» + крайка; МДФ — за м²), петлі за висотою, ручки
     const doors = swingDoors(c, lay);
     nDoors = doors.length;
-    const hingesFor = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
+    const hingesFor = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : h <= 2400 ? 5 : 6);
     for (const d of doors) {
       q.fa += A(d.w, d.h); q.fp += L(d.w, d.h);
       // Антресоль з підйомниками (вгору): підйомник на фасад, як на кухні, без петель
