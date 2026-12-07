@@ -156,8 +156,10 @@ function draw(svg, view) {
       rect(f.x, f.y, f.w, f.h, 'door', ` style="fill:${fd}"`);
       if (push) { /* без ручок */ }
       else if (f.kind === 'drawer') { const hw = Math.min(160, f.w * 0.4); rect(f.x + f.w / 2 - hw / 2, f.y + f.h - Math.min(50, f.h * 0.3) - 10, hw, 10, 'hdl'); }
-      else if (f.kind === 'flap') { const hw = Math.min(160, f.w * 0.4); rect(f.x + f.w / 2 - hw / 2, lay.bath || wall ? f.y + 30 : f.y + f.h - 40, hw, 10, 'hdl'); }
-      else { const hh = Math.min(140, f.h * 0.35); const hx = f.right ? f.x + 30 : f.x + f.w - 40; const hy = wall ? f.y + 30 : f.y + f.h - hh - 30; rect(hx, hy, 10, hh, 'hdl'); }
+      // Відкидний (Blum HK-XS, відкривається вгору) — ручка внизу по центру
+      else if (f.kind === 'flap') { const hw = Math.min(160, f.w * 0.4); rect(f.x + f.w / 2 - hw / 2, f.y + 30, hw, 10, 'hdl'); }
+      // Двері тумби (низькі) — ручка вгорі, з боку, протилежного петлям
+      else { const hh = Math.min(140, f.h * 0.35); const hx = f.right ? f.x + 30 : f.x + f.w - 40; rect(hx, f.y + f.h - hh - 30, 10, hh, 'hdl'); }
       const big = f.w > 160 && f.h > 90;
       if (big) text(f.x + f.w / 2, f.y + f.h / 2, `${Math.round(f.w)}×${Math.round(f.h)}`, 'ds', f.w < 260 && f.h > f.w);
     }
