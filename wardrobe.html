@@ -53,7 +53,10 @@
           <p class="k-hint" id="antSecs-cap">Секцій в антресолі</p>
           <div id="antSecs" class="k-chips" role="radiogroup" aria-label="Секцій або фасадів в антресолі"></div>
           <label class="k-check"><input type="checkbox" id="antShelf" /> Полиця всередині антресолі</label>
-          <p class="k-hint" id="ant-push">Фасади антресолі — без ручок, відкриваються натиском (push-to-open).</p>
+          <div id="ant-push">
+            <p class="k-hint">Фасади антресолі — без ручок. Як відкриваються:</p>
+            <div id="antOpen" class="k-chips" role="radiogroup" aria-label="Відкривання фасадів антресолі"></div>
+          </div>
         </div>
         <h3>Обрамлення — зліва, справа і зверху</h3>
         <div id="frame" class="k-chips" role="radiogroup" aria-label="Обрамлення"></div>
@@ -68,6 +71,7 @@
         <h2><span class="k-n">2</span>Секції всередині</h2>
         <p class="k-hint">Зліва направо. Ширину ділимо порівну — або задайте свою, решта підлаштується.</p>
         <div id="rows" class="k-rows"></div>
+        <p id="sec-warn" class="k-warn" hidden></p>
         <button id="add" class="k-add" type="button">+ Додати секцію</button>
       </section>
 

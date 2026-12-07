@@ -14,7 +14,7 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, antShelf: false, carcass: 'kronospan', cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, antShelf: false, antOpen: 'push', carcass: 'kronospan', cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
@@ -143,6 +143,8 @@ function draw(svg, view) {
       pan(ix0, mainTop, Wi, T);
       pan(ix0, topY - T, Wi, T);
     }
+    // стики модулів (лист 2800): дві боковини поруч, на всю висоту основного й антресолі
+    for (const x of lay.jointX) { pan(x, 0, T, mainTop); pan(x + T, 0, T, mainTop); if (antH) { pan(x, mainTop, T, antH); pan(x + T, mainTop, T, antH); } }
   };
   // Обрамлення (зліва, справа, зверху) і фасадні боковини — видно спереду в обох видах
   const trims = () => {
@@ -153,7 +155,7 @@ function draw(svg, view) {
   const openSecs = () => {
     for (const s of lay.sections) if (s.open) {
       rect(s.x, y0, s.w, lay.Hi, 'back');
-      for (const y of s.shelves) pan(s.x, y, s.w, T);
+      for (const y of s.shelves) { pan(s.x, y, s.w, T); if (s.stiff) pan(s.x, y - 70, s.w, 70); } // широка — планка 70 спереду
     }
     if (antH) for (const s of lay.antSections) if (s.open) rect(s.x, mainTop + T, s.w, antH - 2 * T, 'back');
   };
@@ -165,7 +167,7 @@ function draw(svg, view) {
     for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T);
     for (const a of lay.antSections) if (a.shelf) pan(a.x, a.shelf, a.w, T);
     for (const s of lay.sections) {
-      for (const y of s.shelves) pan(s.x, y, s.w, T);
+      for (const y of s.shelves) { pan(s.x, y, s.w, T); if (s.stiff) pan(s.x, y - 70, s.w, 70); } // широка — планка 70 спереду
       for (const y of s.rods) {
         line(s.x + 20, y, s.x + s.w - 20, y, 'rod');
         const k = Math.max(2, Math.floor(s.w / 110));
@@ -234,16 +236,23 @@ function scheme() {
   const fit = $('fit');
   const sn = lay.sections.length;
   const narrow = lay.sections.filter((s) => s.w < 300);
-  fit.className = 'k-fit' + (lay.over > 0 || narrow.length ? ' bad' : ' good');
+  fit.className = 'k-fit' + (lay.over > 0 || narrow.length || lay.tooLong || lay.tooTall ? ' bad' : ' good');
   fit.textContent = lay.over > 0
     ? `Секції ширші за шафу на ${lay.over} мм — зменште свою ширину`
+    : lay.tooLong
+      ? 'Лист ДСП — 2800 мм (чистого 2770): секція ширша — додайте ще одну секцію'
+    : lay.tooTall
+      ? `Боковина ${lay.mainTop} мм — довша за лист (2770): додайте антресоль`
     : narrow.length
       ? `Секція ${narrow[0].i + 1} вузька (${Math.round(narrow[0].w)} мм) — приберіть секцію або зменште інші`
-      : `${P.types[S.type].name} ${S.W}×${S.H}×${S.D} · ${sn} ${sn === 1 ? 'секція' : sn < 5 ? 'секції' : 'секцій'}${S.type === 'kupe' ? ` · ${kupeDoors(S).n} двері` : ''}`;
+      : `${P.types[S.type].name} ${S.W}×${S.H}×${S.D} · ${sn} ${sn === 1 ? 'секція' : sn < 5 ? 'секції' : 'секцій'}${S.type === 'kupe' ? ` · ${kupeDoors(S).n} двері` : ''}${lay.modules > 1 ? ` · ${lay.modules} модулі (лист 2800)` : ''}`;
 }
 
 // ---------- Секції ----------
 function rows() {
+  const wide = layoutW(S).sections.filter((x) => x.stiff && x.shelves.length);
+  $('sec-warn').hidden = !wide.length;
+  $('sec-warn').textContent = wide.length ? `⚠️ ${wide.length === 1 ? 'Секція' : 'Секції'} ${wide.map((x) => `${x.i + 1} (${Math.round(x.w)} мм)`).join(', ')} ${wide.length === 1 ? 'ширша' : 'ширші'} за 1000 мм — полиці прогинатимуться. Під кожну полицю спереду ставимо планку жорсткості 70 мм (уже в ціні). Або додайте ще одну секцію.` : '';
   const box = $('rows');
   box.innerHTML = '';
   const lay = layoutW(S);
@@ -299,7 +308,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
   method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
 }).then((x) => x.json());
 const cfgOf = () => ({
-  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, antShelf: !!S.antShelf, carcass: carcMode(), sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
+  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, antShelf: !!S.antShelf, antOpen: S.antOpen === 'lift' ? 'lift' : 'push', carcass: carcMode(), sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
   profile: S.profile, pcolor: S.pcolor, closer: S.closer, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware, drawerKit: S.drawerKit,
 });
 const active = () => Q.until > Date.now();
@@ -524,6 +533,7 @@ function render() {
   $('ant-push').hidden = S.type === 'kupe';
   chips($('antSecs'), [[0, 'Як унизу'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], () => S.antSecs, (k) => { S.antSecs = +k; });
   $('antShelf').checked = !!S.antShelf;
+  chips($('antOpen'), [['push', 'Натиском (push-to-open)'], ['lift', 'Підйомники вгору']], () => (S.antOpen === 'lift' ? 'lift' : 'push'), (k) => { S.antOpen = k; });
   chips($('frame'), [['none', 'Без'], ['f18', '18 мм по периметру'], ['f70', 'Планка від 70 мм']], () => S.frame, (k) => { S.frame = k; });
   $('frameW-wrap').hidden = S.frame !== 'f70';
   if (document.activeElement !== $('frameW')) $('frameW').value = S.frameW;
@@ -666,7 +676,7 @@ function summaryLines() {
   const lay = layoutW(S);
   const kupe = S.type === 'kupe';
   return [
-    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм${S.antSecs ? ` (${S.antSecs} ${S.type === 'kupe' ? 'секц.' : 'фас.'})` : ''}${S.antShelf ? ', з полицею' : ''}` : ''}`,
+    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм${S.antSecs ? ` (${S.antSecs} ${S.type === 'kupe' ? 'секц.' : 'фас.'})` : ''}${S.antShelf ? ', з полицею' : ''}${S.antresol && S.type !== 'kupe' ? (S.antOpen === 'lift' ? ', фасади на підйомниках' : ', фасади push-to-open') : ''}` : ''}`,
     [S.frame === 'f18' ? 'обрамлення 18 мм зліва, справа, зверху' : S.frame === 'f70' ? `обрамлення планкою ${S.frameW} мм зліва, справа, зверху` : '', S.sidesF ? 'фасадні боковини' : ''].filter(Boolean).join(', ').replace(/^./, (ch) => ch.toUpperCase()),
     `Секції: ${lay.sections.map((s) => `${s.i + 1} ${P.sections[s.type]?.name.toLowerCase()} ${Math.round(s.w)}${S.sections[s.i].w > 0 ? '*' : ''}`).join(', ')}`,
     kupe
