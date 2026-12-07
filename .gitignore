@@ -13,3 +13,4 @@ data/*.jpg
 # Собівартість кухні — лише локально, воркер бере при деплої (репо публічне)
 src/kitchen-cost.json
 src/wardrobe-cost.json
+src/cabinet-cost.json

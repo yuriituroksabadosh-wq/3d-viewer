@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Конструктор тумб і комодів — М3 Меблі</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Зберіть комод, підвісну тумбу, приліжкову чи тумбу у ванну й дізнайтеся орієнтовну вартість." />
+    <link rel="icon" type="image/png" href="/src/assets/logo-m3.png" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="kitchen.css" />
+  </head>
+  <body class="w-page">
+    <header class="k-head">
+      <img class="k-logo" src="/src/assets/logo-m3.png" alt="М3 Меблі" />
+      <div>
+        <h1>Тумби і комоди</h1>
+        <p>Комод, підвісна, приліжкова чи у ванну — зберіть і дізнайтеся ціну</p>
+      </div>
+    </header>
+
+    <main class="k-main">
+      <section class="k-card k-scheme-card">
+        <div id="view" class="k-chips k-view" role="radiogroup" aria-label="Вид схеми"></div>
+        <svg id="scheme" class="k-scheme" role="img" aria-label="Схема тумби"></svg>
+        <p id="fit" class="k-fit"></p>
+        <button id="scheme-min" class="k-min" type="button" aria-expanded="true">Згорнути схему ▲</button>
+        <button id="done" class="k-done" type="button">Готово ✓</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">1</span>Що робимо</h2>
+        <div id="kind" class="k-chips" role="radiogroup" aria-label="Вид"></div>
+        <p id="kind-hint" class="k-hint"></p>
+        <div id="mount" class="k-chips" role="radiogroup" aria-label="Установка"></div>
+        <div class="k-walls k-dims">
+          <label>Ширина, мм<input id="W" type="number" inputmode="numeric" step="10" /></label>
+          <label>Висота, мм<input id="H" type="number" inputmode="numeric" step="10" /></label>
+          <label>Глибина, мм<input id="D" type="number" inputmode="numeric" step="10" /></label>
+        </div>
+        <p id="dims-hint" class="k-hint"></p>
+        <button id="auto" class="k-btn k-btn-soft" type="button">Заповнити автоматично</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">2</span>Секції</h2>
+        <p class="k-hint">Зліва направо. Ширину ділимо порівну — або задайте свою, решта підлаштується.</p>
+        <div id="rows" class="k-rows"></div>
+        <button id="add" class="k-add" type="button">+ Додати секцію</button>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">3</span>Фасади і фурнітура</h2>
+        <h3>Фасади</h3>
+        <div id="facade" class="k-chips k-chips-price" role="radiogroup" aria-label="Фасади"></div>
+        <h3>Колір фасадів <span id="decor-name" class="k-dname"></span></h3>
+        <div id="decor" class="k-swatches" role="radiogroup" aria-label="Колір фасадів"></div>
+        <p id="decor-note" class="k-hint" hidden>Фарбуємо в будь-який колір RAL / NCS — напишіть код у коментарі до заявки.</p>
+        <h3>Колір корпусу <span id="cdecor-name" class="k-dname"></span></h3>
+        <div id="cdecor" class="k-swatches" role="radiogroup" aria-label="Колір корпусу"></div>
+        <h3>Відкривання</h3>
+        <div id="handles" class="k-chips k-chips-price" role="radiogroup" aria-label="Ручки"></div>
+        <div id="drawers-box">
+          <h3>Шухляди</h3>
+          <div id="drawers" class="k-chips k-chips-price" role="radiogroup" aria-label="Шухляди"></div>
+        </div>
+        <div id="hardware-box">
+          <h3>Петлі</h3>
+          <div id="hardware" class="k-chips k-chips-price" role="radiogroup" aria-label="Петлі"></div>
+        </div>
+      </section>
+
+      <section class="k-card">
+        <h2><span class="k-n">4</span>Додатково</h2>
+        <label class="k-check"><input type="checkbox" id="led" /> <span id="led-cap">LED-підсвітка</span></label>
+      </section>
+
+      <section class="k-card k-break">
+        <h2>З чого складається ціна</h2>
+        <p id="limit" class="k-limit"></p>
+        <div id="lines"></div>
+        <button id="pdf" class="k-btn k-btn-soft" type="button" hidden>📄 Отримати PDF з ціною і схемою</button>
+        <p class="k-note">У ціну входять матеріали, виготовлення, доставка й монтаж. Точну вартість менеджер порахує після заміру.</p>
+      </section>
+    </main>
+
+    <footer class="k-bar">
+      <div class="k-price">
+        <span id="price-cap">Орієнтовно</span>
+        <b id="price">—</b>
+        <button id="gate" class="k-gate" type="button" hidden></button>
+      </div>
+      <button id="send" class="k-btn" type="button">Надіслати заявку</button>
+    </footer>
+
+    <div id="sheet" class="k-sheet" hidden>
+      <div class="k-sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">Заявка на розрахунок</h2>
+        <p id="sheet-sum" class="k-sheet-sum"></p>
+        <form id="form">
+          <label>Ім'я<input name="name" autocomplete="name" maxlength="60" /></label>
+          <label id="phone-wrap">Телефон<input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+380…" /></label>
+          <label>Коментар<textarea name="comment" rows="3" maxlength="500" placeholder="Місто, коли зручно на замір, побажання"></textarea></label>
+          <label class="k-file">📎 Додати фото чи референс (до 3)<input id="photos" type="file" accept="image/*" multiple /></label>
+          <div id="photo-list" class="k-photos"></div>
+          <p id="form-msg" class="k-msg" role="status"></p>
+          <div class="k-sheet-btns">
+            <button type="button" class="k-btn k-btn-soft" id="sheet-close">Скасувати</button>
+            <button type="submit" class="k-btn" id="form-send">Надіслати</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/src/cabinet.js"></script>
+  </body>
+</html>

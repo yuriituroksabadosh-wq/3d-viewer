@@ -21,6 +21,9 @@ import { estimate } from '../src/kitchen-calc.js';
 import WP from '../src/wardrobe-prices.json';
 import WC from '../src/wardrobe-cost.json';
 import { estimateW, kupeDoors } from '../src/wardrobe-calc.js';
+import CP from '../src/cabinet-prices.json';
+import CC from '../src/cabinet-cost.json';
+import { estimateC, KINDS, SEC_TYPES } from '../src/cabinet-calc.js';
 
 const ALLOWED_ORIGINS = ['https://yuriituroksabadosh-wq.github.io', 'http://localhost:5173'];
 const MANAGER = 'turok_yura';
@@ -38,6 +41,9 @@ const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.h
 // Конструктор шафи — у меню клієнта й менеджера (команда «шафа» теж)
 const WARDROBE_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/wardrobe.html';
 // Щоразу нова адреса: Telegram на iPhone тримає стару сторінку в кеші й не бачить оновлень
+// Конструктор тумб і комодів — теж у тесті (лише менеджеру)
+const CABINET_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/cabinet.html';
+const cUrl = () => `${CABINET_URL}?v=${Date.now().toString(36)}`;
 const wUrl = () => `${WARDROBE_URL}?v=${Date.now().toString(36)}`;
 // Те саме для кухні: унікальна адреса в кожній кнопці, щоб iOS не показував стару сторінку з кешу
 const kUrl = () => `${KITCHEN_URL}?v=${Date.now().toString(36)}`;
@@ -47,7 +53,8 @@ const BTN_MANAGER = '✉️ Написати менеджеру';
 const BTN_WARDROBE = '🚪 Конструктор шафи';
 const mainKb = { keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
 // Меню менеджера/розробника (CHAT_ID): те саме + конструктори, що ще в тесті
-const devKb = () => ({ keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
+const BTN_CABINET = '🗄 Тумби і комоди (тест)';
+const devKb = () => ({ keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
 const startBtns = () => ({ inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: kUrl() } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] });
 
 const cors = (origin) => ({
@@ -206,6 +213,8 @@ async function onUpdate(request, env) {
     // Кнопка меню внизу — текстова: web_app з reply-клавіатури відкривається без initData (без ціни), тому шлемо inline-кнопку
     if (text === BTN_WARDROBE) { await reply('Тисни — відкриється з ціною:', { reply_markup: wardrobeBtn() }); return new Response('ok'); }
     if (/^\/?(шафа|wardrobe)$/i.test(text)) { await reply('Конструктор шафи:', { reply_markup: wardrobeBtn() }); await reply('Кнопка шафи є й у меню внизу — і в тебе, і в клієнтів.', { reply_markup: devKb() }); return new Response('ok'); }
+    if (text === BTN_CABINET) { await reply('Тисни — відкриється з ціною:', { reply_markup: cabinetBtn() }); return new Response('ok'); }
+    if (/^\/?(тумби|тумба|комод|cabinet)$/i.test(text)) { await reply('Конструктор тумб і комодів (тест, клієнтам ще не показуємо):', { reply_markup: cabinetBtn() }); await reply('Кнопка тумб є й у меню внизу (бачиш лише ти).', { reply_markup: devKb() }); return new Response('ok'); }
     if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
     const dr = /^\/?(сьогодні|вчора|today|yesterday)$/i.exec(text);
     if (dr) { await reply(await dayReport(env, kyivDay(Date.now() - (/вчора|yesterday/i.test(dr[1]) ? 86400e3 : 0)))); return new Response('ok'); }
@@ -234,10 +243,10 @@ async function onUpdate(request, env) {
     if (/^\/?(kitchen|кухня|конструктор)$/i.test(text)) { await reply('Конструктор кухні:', { reply_markup: kitchenBtn() }); await reply('Кнопка кухні є й у меню внизу — вона присилає кнопку з ціною.', { reply_markup: devKb() }); return new Response('ok'); }
     // Менеджеру — те саме меню, що й клієнту (перевірити, як бачить клієнт): постійні кнопки під полем вводу
     if (/^\/start\b/i.test(text) || text === BTN_MANAGER) {
-      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи» й «Написати менеджеру».', { reply_markup: devKb() });
+      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи» й «Написати менеджеру»; «🗄 Тумби і комоди (тест)» — лише ти.', { reply_markup: devKb() });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня й шафа)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи', { reply_markup: startBtns() });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня й шафа)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи\n• <b>тумби</b> — кнопка тестового конструктора тумб і комодів', { reply_markup: startBtns() });
     return new Response('ok');
   }
 
@@ -409,7 +418,7 @@ async function kitchenOrder(request, env) {
   let d;
   try { d = JSON.parse(raw); } catch { return json({ ok: false, error: 'bad' }, h); }
   const u = await verifiedUser(d.initData, env.BOT_TOKEN);
-  const pr = d.product === 'w' ? PROD.w : PROD.k;
+  const pr = PROD[d.product === 'w' || d.product === 'c' ? d.product : 'k'];
   const ku = u ? await kuGet(env, String(u.id)) : null;
   const phone = clean(d.phone, 30) || (ku && ku.phone) || '';
   if (!u && phone.replace(/\D/g, '').length < 9) return json({ ok: false, error: 'phone' }, h);
@@ -438,7 +447,7 @@ async function kitchenOrder(request, env) {
     const fd = new FormData();
     fd.append('chat_id', String(env.CHAT_ID));
     fd.append('caption', `Заявка: ${name || 'клієнт'}${phone ? ` · ${phone}` : ''}`);
-    fd.append('document', new Blob([pdfBin], { type: 'application/pdf' }), `Заявка ${pr.key === 'w' ? 'шафа' : 'кухня'} ${(name || 'клієнт').replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`);
+    fd.append('document', new Blob([pdfBin], { type: 'application/pdf' }), `Заявка ${pr.key === 'w' ? 'шафа' : pr.key === 'c' ? 'тумба' : 'кухня'} ${(name || 'клієнт').replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`);
     await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd });
   }
   // Фото / референси (до 3 JPEG, стиснуті на сторінці) — окремими повідомленнями менеджеру
@@ -482,6 +491,7 @@ const kuStatus = (u, s = u) => ({
 });
 const kitchenBtn = (text = '🧮 Відкрити конструктор') => ({ inline_keyboard: [[{ text, web_app: { url: kUrl() } }]] });
 const wardrobeBtn = (text = '🚪 Відкрити конструктор шафи') => ({ inline_keyboard: [[{ text, web_app: { url: wUrl() } }]] });
+const cabinetBtn = (text = '🗄 Відкрити конструктор тумб') => ({ inline_keyboard: [[{ text, web_app: { url: cUrl() } }]] });
 const thousandsK = (r) => `${Math.round(r.low / 1000)}–${Math.round(r.high / 1000)} тис. грн`;
 const whoK = (tgUser, phone) => [
   `<a href="tg://user?id=${tgUser.id}">${esc(clean([tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '), 60) || 'клієнт')}</a>`,
@@ -540,10 +550,32 @@ function wardrobeQuote(cfg) {
   for (const [key, list] of lists) chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
   return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
 }
+/** Конфігурація тумби від клієнта — лише потрібні поля й межі виду. */
+function cabinetCfg(c) {
+  if (!c || typeof c !== 'object') return null;
+  const kind = KINDS[c.kind] ? c.kind : 'chest';
+  const K = KINDS[kind];
+  const num = (v, [a, b], d) => Math.min(b, Math.max(a, Math.round(+v || d)));
+  return {
+    kind, mount: K.mounts.includes(c.mount) ? c.mount : K.mounts[0],
+    W: num(c.W, K.W, K.def.W), H: num(c.H, K.H, K.def.H), D: num(c.D, K.D, K.def.D),
+    sections: (Array.isArray(c.sections) ? c.sections.slice(0, 6) : []).map((x) => ({ type: SEC_TYPES.includes(x && x.type) ? x.type : 'drawers', w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), n: Math.min(6, Math.max(0, Math.round(+(x && x.n) || 0))), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '' })),
+    facade: KP.facade[c.facade] ? c.facade : 'kronospan', hardware: KP.hardware[c.hardware] ? c.hardware : 'mid', drawers: KP.drawers[c.drawers] ? c.drawers : 'dsp_ball', handles: c.handles === 'push' ? 'push' : 'handles', led: !!c.led,
+  };
+}
+const CPC = { ...CP, facade: KP.facade, cost: { ...CC, viyar: KC.viyar, facades: KC.facades, drawers: KC.drawers, hinge: KC.hinge, handle: KC.handle, hangers: KC.hangers } };
+function cabinetQuote(cfg) {
+  const r = estimateC(cfg, CPC);
+  const range = (over) => { const e = estimateC(cfg, CPC, over); return { low: e.low, high: e.high }; };
+  const chips = {};
+  for (const [key, list] of [['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers], ['handles', CP.handles]]) chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
+  return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
+}
 /** Продукти з однаковою схемою «номер → 2 безкоштовні → оплата»: кухня (поля ku:) і шафа (ku.w), ліміти окремі. */
 const PROD = {
   k: { key: 'k', gen: 'кухні', acc: 'кухню', cb: 'kp', slot: (u) => u, cfg: (c) => kitchenCfg(c), empty: (c) => !c.lower.length, quote: (c) => kitchenQuote(c), btn: (t) => kitchenBtn(t), file: 'Прорахунок кухні М3.pdf', note: '' },
   w: { key: 'w', gen: 'шафи', acc: 'шафу', cb: 'wp', slot: (u) => (u.w ||= { used: 0, credits: 0, until: 0 }), cfg: (c) => wardrobeCfg(c), empty: (c) => !c.sections.length, quote: (c) => wardrobeQuote(c), btn: (t) => wardrobeBtn(t), file: 'Прорахунок шафи М3.pdf' },
+  c: { key: 'c', gen: 'тумби', acc: 'тумбу', cb: 'cp', slot: (u) => (u.c ||= { used: 0, credits: 0, until: 0 }), cfg: (c) => cabinetCfg(c), empty: (c) => !c.sections.length, quote: (c) => cabinetQuote(c), btn: (t) => cabinetBtn(t), file: 'Прорахунок тумби М3.pdf' },
 };
 
 async function kitchenPrice(request, env, pr = PROD.k) {
@@ -633,10 +665,10 @@ async function kitchenPrice(request, env, pr = PROD.k) {
 async function onPayButton(env, cq) {
   const answer = (text) => tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id, text });
   if (String(cq.from.id) !== String(env.CHAT_ID)) return answer('');
-  const m = /^(kp|wp):(ok|no):(\d{1,15}):(\d{4})$/.exec(cq.data || '');
+  const m = /^(kp|wp|cp):(ok|no):(\d{1,15}):(\d{4})$/.exec(cq.data || '');
   if (!m) return answer('');
   const [, cb, act, id, code] = m;
-  const pr = cb === 'wp' ? PROD.w : PROD.k;
+  const pr = cb === 'wp' ? PROD.w : cb === 'cp' ? PROD.c : PROD.k;
   const u = await kuGet(env, id);
   const sl = pr.slot(u);
   const mark = (t) => cq.message && tgApi(env, 'editMessageText', {
@@ -724,6 +756,7 @@ async function resetLimits(env, from, arg) {
   Object.assign(u, { used: 0, credits: 0, until: 0 });
   delete u.pay;
   delete u.w; // і шафа
+  delete u.c; // і тумби
   await kuPut(env, id, u);
   return `Ліміти скинуто${digits ? ` для ${esc(u.phone || arg)}` : ' (ваші)'}: знову ${FREE_CALCS} безкоштовні прорахунки.`;
 }
@@ -807,7 +840,7 @@ const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n 
 const kyivDay = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const dayNew = () => ({ opens: 0, tgOpens: 0, ids: [], tgIds: 0, phones: 0, calcs: 0, calcPaid: 0, calcTest: 0, payReq: 0, pdfs: 0, orders: 0 });
 async function dayAdd(env, fn, day = kyivDay(), prod = 'k') {
-  const key = `${prod === 'w' ? 'wday' : 'kday'}:${day}`;
+  const key = `${prod === 'w' ? 'wday' : prod === 'c' ? 'cday' : 'kday'}:${day}`;
   try {
     const s = { ...dayNew(), ...JSON.parse((await env.M3.get(key)) || '{}') };
     fn(s);
@@ -830,8 +863,9 @@ async function dayReport(env, day) {
 /** Шафа (поки в розробці) — один рядок, якщо за день щось було. */
 async function wardrobeDay(env, day) {
   const w = JSON.parse((await env.M3.get(`wday:${day}`)) || 'null');
-  if (!w) return '';
-  return `\n\n🚪 Конструктор шафи: заходили ${(w.ids || []).length}, прорахунків ${w.calcs || 0}, PDF ${w.pdfs || 0}, заявок ${w.orders || 0}`;
+  const cb = JSON.parse((await env.M3.get(`cday:${day}`)) || 'null');
+  const ln = (t, x) => (x ? `\n\n${t}: заходили ${(x.ids || []).length}, прорахунків ${x.calcs || 0}, PDF ${x.pdfs || 0}, заявок ${x.orders || 0}` : '');
+  return ln('🚪 Конструктор шафи', w) + ln('🗄 Тумби і комоди (тест)', cb);
 }
 /** Сторінка конструктора відкрита — порахувати відвідувача. */
 async function kitchenVisit(request, env) {
@@ -854,7 +888,7 @@ async function kitchenVisit(request, env) {
     s.opens++;
     if (tgUser) s.tgOpens++;
     if (!s.ids.includes(who) && s.ids.length < 2000) { s.ids.push(who); if (tgUser) s.tgIds++; }
-  }, undefined, d.product === 'w' ? 'w' : 'k');
+  }, undefined, d.product === 'w' || d.product === 'c' ? d.product : 'k');
   return json({ ok: true }, h);
 }
 
@@ -873,6 +907,8 @@ export default {
     if (path === '/kvisit') return kitchenVisit(request, env);
     if (path === '/wprice') return kitchenPrice(request, env, PROD.w);
     if (path === '/wpdf') return kitchenPdf(request, env, PROD.w);
+    if (path === '/cprice') return kitchenPrice(request, env, PROD.c);
+    if (path === '/cpdf') return kitchenPdf(request, env, PROD.c);
     return onEvent(request, env);
   },
   async scheduled(event, env, ctx) {
