@@ -145,6 +145,14 @@ function draw(svg, view) {
     if (lay.sf) { pan(lay.fw, 0, lay.sf, topY, fd); pan(W - lay.fw - lay.sf, 0, lay.sf, topY, fd); }
     if (lay.fw) { pan(0, 0, lay.fw, H, fd); pan(W - lay.fw, 0, lay.fw, H, fd); pan(lay.fw, H - lay.fw, W - 2 * lay.fw, lay.fw, fd); }
   };
+  // Відкриті секції (без фасаду) — на виді «Двері» видно полиці
+  const openSecs = () => {
+    for (const s of lay.sections) if (s.open) {
+      rect(s.x, y0, s.w, lay.Hi, 'back');
+      for (const y of s.shelves) pan(s.x, y, s.w, T);
+    }
+    if (antH) for (const s of lay.antSections) if (s.open) rect(s.x, mainTop + T, s.w, antH - 2 * T, 'back');
+  };
   if (view === 'inside') {
     rect(ix0, y0, Wi, lay.Hi, 'back');
     if (antH) rect(ix0, mainTop + T, Wi, antH - 2 * T, 'back');
@@ -169,6 +177,7 @@ function draw(svg, view) {
     trims();
   } else if (lay.kupe) {
     boxes();
+    openSecs();
     trims();
     const kd = kupeDoors(c, lay);
     // Колір профілю: срібло / чорний / білий
@@ -193,6 +202,7 @@ function draw(svg, view) {
     }
   } else {
     boxes();
+    openSecs();
     trims();
     for (const d of swingDoors(c, lay)) {
       rect(d.x, d.y, d.w, d.h, 'door', ` style="fill:${fd}"`);
@@ -532,7 +542,8 @@ function render() {
     if (all) chips($('profile'), Object.entries(P.profile).map(([k, v]) => [k, v.name, chipSub('profile', k)]), () => S.profile, (k) => { S.profile = k; });
     chips($('pcolor'), Object.entries(P.pcolor).map(([k, v]) => [k, v.name, chipSub('pcolor', k)]), () => S.pcolor, (k) => { S.pcolor = k; });
     chips($('closer'), Object.entries(P.closer).map(([k, v]) => [k, v.name, chipSub('closer', k)]), () => S.closer, (k) => { S.closer = k; });
-    const lay = layoutW(S), dr = kupeDoorRange(lay.Wi), wOf = (k) => Math.round((lay.Wi + 30 * (k - 1)) / k);
+    const lay = layoutW(S), spW = lay.doorSpan?.w || 0, dr = kupeDoorRange(spW), wOf = (k) => Math.round((spW + 30 * (k - 1)) / k);
+    $('doors-n').hidden = !spW;
     chips($('doors-n'), [[0, `Авто · ${kupeDoors({ ...S, doorsN: 0 }, lay).n}`], ...dr.ns.map((k) => [k, `${k} двері`, `по ${wOf(k)} мм`])], () => (dr.ns.includes(S.doorsN) ? S.doorsN : 0), (k) => { S.doorsN = k; });
     const n = kupeDoors(S, lay).n;
     while (S.fills.length < n) S.fills.push(S.fills.length % 2 ? 'mirror' : 'dsp');

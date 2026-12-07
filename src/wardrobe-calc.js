@@ -48,12 +48,12 @@ export function layoutW(c) {
     const w = Math.max(0, ws[i]);
     const top = y1;
     const zone = top - y0;
-    const sec = { i, type: s.type, dr: s.dr || '', x, w, shelves: [], rods: [], drawers: [] };
+    const sec = { i, type: s.type, open: s.type === 'open', dr: s.dr || '', x, w, shelves: [], rods: [], drawers: [] };
     const shelf = (y) => sec.shelves.push(Math.round(y));
     const rod = (y) => sec.rods.push(Math.round(y));
     const evenShelves = (from, to) => { const k = Math.max(1, Math.floor((to - from) / SH_STEP)); for (let j = 1; j <= k; j++) { const y = from + ((to - from) * j) / (k + 1); if (to - y > 120) shelf(y); } };
     const hat = (h) => { const ys = top - Math.min(h, zone * 0.2); shelf(ys); return ys; }; // полиця для шапок над штангою
-    if (s.type === 'shelves') evenShelves(y0, top);
+    if (s.type === 'shelves' || s.type === 'open') evenShelves(y0, top); // open — відкриті полиці, без дверей
     else if (s.type === 'rod') { const ys = hat(400); rod(ys - 70); }
     else if (s.type === 'rod2') { const ys = hat(350); rod(ys - 70); const ym = y0 + (ys - y0) / 2; shelf(ym); rod(ym - 70); }
     else if (s.type === 'rodShelves') { const ys = hat(350); rod(ys - 70); const yb = Math.max(y0 + 700, ys - 1100); shelf(yb); evenShelves(y0, yb); }
@@ -69,12 +69,18 @@ export function layoutW(c) {
   const parts = out.slice(0, -1).map((s) => s.x + s.w); // ліва грань кожної перегородки
   // Антресоль: свої секції (antSecs) або як унизу (0)
   const an = Math.min(6, Math.max(0, Math.round(+c.antSecs || 0)));
-  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr }));
+  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr, open: s.open }));
   if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw })); }
   const aparts = antH ? antSections.slice(0, -1).map((s) => s.x + s.w) : [];
+  // Купе: двері лише над секціями між крайніми відкритими (відкриті з краю — без дверей, двері до перегородки)
+  let a = 0, b = out.length - 1;
+  while (a <= b && out[a].open) a++;
+  while (b >= a && out[b].open) b--;
+  const doorSpan = a > b ? null : { x0: a > 0 ? out[a - 1].x + out[a - 1].w : ix0, x1: b < out.length - 1 ? out[b + 1].x : ix0 + Wi };
+  if (doorSpan) doorSpan.w = doorSpan.x1 - doorSpan.x0;
   return {
     T, PLINTH, kupe, fw, sf, sides, back, bx0, BW, topY, antH, mainTop, ix0, Wi, Hi, y0, y1, D, Dsh,
-    sections: out, parts, antSections, aparts, over, clear, free: sides,
+    sections: out, parts, antSections, aparts, over, clear, free: sides, doorSpan,
   };
 }
 
@@ -88,10 +94,12 @@ export function kupeDoorRange(Wi) {
   return { ns: ns.length ? ns : [auto], auto };
 }
 export function kupeDoors(c, lay = layoutW(c)) {
-  const { ns, auto } = kupeDoorRange(lay.Wi);
+  const sp = lay.doorSpan;
+  if (!sp) return { n: 0, x0: lay.ix0, w: 0, span: 0, y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
+  const { ns, auto } = kupeDoorRange(sp.w);
   const want = Math.round(+c.doorsN || 0);
   const n = ns.includes(want) ? want : ns.includes(auto) ? auto : ns[0];
-  return { n, x0: lay.ix0, w: Math.round((lay.Wi + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
+  return { n, x0: sp.x0, span: sp.w, w: Math.round((sp.w + 30 * (n - 1)) / n), y: PLINTH + 5, h: lay.topY - T - PLINTH - 10 };
 }
 
 /** Двері розпашної: на секцію 1 (до 600) або 2, або як задав клієнт (dr: L/R — одні двері з петлями зліва/справа, 2 — дві); антресоль — окремі двері над кожною своєю секцією. Накладні на корпус. */
@@ -99,6 +107,7 @@ export function swingDoors(c, lay = layoutW(c)) {
   const doors = [];
   const row = (secs, a, b) => {
     for (const s of secs) {
+      if (s.open) continue; // відкрита секція — без фасаду
       const k = s.dr === '2' ? 2 : s.dr === 'L' || s.dr === 'R' ? 1 : s.w > 600 ? 2 : 1;
       let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
       if (s.i === 0) x0 = lay.bx0;
@@ -226,7 +235,7 @@ export function estimateW(cfg, P, over = {}) {
       nDoors++;
     };
     for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
-    prof += (lay.Wi / 1000) * (pr.rails?.[pc] || 0);
+    prof += (kd.span / 1000) * (pr.rails?.[pc] || 0);
     const closers = kd.n * (c.closer === 'both' ? 2 : c.closer === 'one' ? 1 : 0);
     // Усе купе — одним рядком: профіль, рейки, ролики, дотягувачі, наповнення
     add('Двері-купе', prof + Math.ceil(closers / 2) * C.closerKit + fill);
