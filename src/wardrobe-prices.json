@@ -40,12 +40,21 @@
   "facade": {
     "kronospan": { "name": "ДСП Kronospan" },
     "egger": { "name": "ДСП Egger" },
+    "agt": { "name": "AGT" },
     "mdf_film": { "name": "МДФ у плівці, мат" },
-    "mdf_paint": { "name": "МДФ фарбований, мат" }
+    "mdf_film_gl": { "name": "МДФ у плівці, глянець" },
+    "mdf_paint": { "name": "МДФ фарбований, мат" },
+    "mdf_paint_gl": { "name": "МДФ фарбований, глянець" }
   },
   "hardware": {
     "budget": { "name": "Бюджетні петлі (Китай)" },
     "mid": { "name": "Muller / GTV / Giff" },
     "blum": { "name": "Blum (преміум)" }
+  },
+  "drawerKit": {
+    "dsp_ball": { "name": "ДСП-ящик, кулькові напрямні" },
+    "dsp_hidden": { "name": "ДСП-ящик, приховані напрямні" },
+    "metabox": { "name": "Метабокс Muller / GTV" },
+    "blum": { "name": "Blum Tandembox / Merivobox" }
   }
 }

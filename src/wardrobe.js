@@ -14,13 +14,14 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
 if (!P.profile[S.profile]) S.profile = DEFAULT.profile; // старі ключі профілів (budget/mid/premium)
 if (!P.closer[S.closer]) S.closer = 'none';
 if (!P.pcolor[S.pcolor]) S.pcolor = 'silver';
+if (!P.drawerKit[S.drawerKit]) S.drawerKit = DEFAULT.drawerKit;
 if (typeof S.antresol !== 'number') S.antresol = S.antresol ? 450 : 0;
 for (const k of ['sidesF', 'frame', 'frameW', 'antSecs', 'cdecor']) if (S[k] === undefined) S[k] = DEFAULT[k];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
@@ -170,6 +171,9 @@ function draw(svg, view) {
     boxes();
     trims();
     const kd = kupeDoors(c, lay);
+    // Колір профілю: срібло / чорний / білий
+    const pcs = { silver: 'fill:#b9bec3;stroke:#7d8287', black: 'fill:#2f3033;stroke:#111', white: 'fill:#f6f5f2;stroke:#a19c93' }[c.pcolor] || '';
+    const prof = (x, y, w, h) => rect(x, y, w, h, 'prof', pcs ? ` style="${pcs}"` : '');
     const door = (x, y, h, f) => {
       const inner = (fx, fy, fw, fh, kind) => {
         if (kind === 'mirror') rect(fx, fy, fw, fh, 'door mirror');
@@ -178,8 +182,8 @@ function draw(svg, view) {
       };
       if (f === 'combo') { const hh = (h - 60) / 3; inner(x + 25, y + 30, kd.w - 50, hh, 'dsp'); inner(x + 25, y + 30 + hh, kd.w - 50, hh, 'mirror'); inner(x + 25, y + 30 + 2 * hh, kd.w - 50, hh, 'dsp'); }
       else inner(x + 25, y + 30, kd.w - 50, h - 60, f);
-      rect(x, y, 25, h, 'prof'); rect(x + kd.w - 25, y, 25, h, 'prof');
-      rect(x, y, kd.w, 30, 'prof'); rect(x, y + h - 30, kd.w, 30, 'prof');
+      prof(x, y, 25, h); prof(x + kd.w - 25, y, 25, h);
+      prof(x, y, kd.w, 30); prof(x, y + h - 30, kd.w, 30);
     };
     for (let i = 0; i < kd.n; i++) {
       const x = kd.x0 + i * (kd.w - 30);
@@ -281,7 +285,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
 }).then((x) => x.json());
 const cfgOf = () => ({
   type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
-  profile: S.profile, pcolor: S.pcolor, closer: S.closer, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware,
+  profile: S.profile, pcolor: S.pcolor, closer: S.closer, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware, drawerKit: S.drawerKit,
 });
 const active = () => Q.until > Date.now();
 const shown = () => active() && Q.res;
@@ -513,6 +517,10 @@ function render() {
   if (document.activeElement !== $('frameW')) $('frameW').value = S.frameW;
   $('sidesF').checked = !!S.sidesF;
   $('led').checked = !!S.led;
+  // Ящики — лише якщо є секція з шухлядами
+  const hasDr = S.sections.some((s) => s.type === 'drawers');
+  $('drawer-box').hidden = !hasDr;
+  if (hasDr) chips($('drawerKit'), Object.entries(P.drawerKit).map(([k, v]) => [k, v.name, chipSub('drawerKit', k)]), () => S.drawerKit, (k) => { S.drawerKit = k; });
   rows();
   // Двері
   const kupe = S.type === 'kupe';
@@ -648,7 +656,7 @@ function summaryLines() {
     kupe
       ? `Двері-купе: ${kupeDoors(S).n} шт, профіль ${P.profile[S.profile]?.name} ${P.pcolor[S.pcolor]?.name.toLowerCase()}, ${P.closer[S.closer]?.name.toLowerCase()} · ${S.fills.slice(0, kupeDoors(S).n).map((f, i) => `${i + 1} ${P.fill[f]?.name.toLowerCase()}`).join(', ')}`
       : `Двері: ${swingDoors(S).length} шт, ${P.facade[S.facade]?.name} · петлі ${P.hardware[S.hardware]?.name}`,
-    `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}`,
+    `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}${S.sections.some((s) => s.type === 'drawers') ? ` · ящики: ${P.drawerKit[S.drawerKit]?.name}` : ''}`,
     S.sections.some((s) => s.w > 0) ? '* — ширина задана вручну' : '',
   ].filter(Boolean);
 }

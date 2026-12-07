@@ -169,11 +169,15 @@ export function estimateW(cfg, P, over = {}) {
     if (sec.drawers.length) {
       const n = sec.drawers.length;
       const dd = lay.Dsh - 60;
-      cp(dd, 150, 2 * n); cp(sec.w - 80, 150, 2 * n);
-      q.hdf += n * A(sec.w - 80, dd); q.hdfP += n * L(sec.w - 80, dd);
+      // Ящики як на кухні: ДСП-ящик (коробка з плити + напрямні) або метабокс / Blum (готова коробка)
+      const dk = C.drawers?.[c.drawerKit] || C.drawers?.dsp_ball || { price: C.drawer, box: true };
+      if (dk.box) {
+        cp(dd, 150, 2 * n); cp(sec.w - 80, 150, 2 * n);
+        q.hdf += n * A(sec.w - 80, dd); q.hdfP += n * L(sec.w - 80, dd);
+      }
       cp(sec.w - 4, 196, n); // фасадики ящиків у декор корпусу
       q.holes += n * V.holesDrawer;
-      s.drawers += n * C.drawer;
+      s.drawers += n * dk.price;
     }
   }
   // Обрамлення по 3 сторонах (зліва, справа, зверху): 18 — смуга ДСП торцем наперед (RETURN у глибину);
