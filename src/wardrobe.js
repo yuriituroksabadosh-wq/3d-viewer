@@ -143,7 +143,7 @@ function draw(svg, view) {
       pan(ix0, mainTop, Wi, T);
       pan(ix0, topY - T, Wi, T);
     }
-    // стики модулів (лист 2800): дві боковини поруч, на всю висоту основного й антресолі
+    // стики модулів (модуль до 1500): дві боковини поруч, на всю висоту основного й антресолі
     for (const x of lay.jointX) { pan(x, 0, T, mainTop); pan(x + T, 0, T, mainTop); if (antH) { pan(x, mainTop, T, antH); pan(x + T, mainTop, T, antH); } }
   };
   // Обрамлення (зліва, справа, зверху) і фасадні боковини — видно спереду в обох видах
@@ -164,19 +164,22 @@ function draw(svg, view) {
     if (antH) rect(ix0, mainTop + T, Wi, antH - 2 * T, 'back');
     boxes();
     for (const x of lay.parts) pan(x, y0, T, y1 - y0);
-    for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T);
-    for (const a of lay.antSections) if (a.shelf) pan(a.x, a.shelf, a.w, T);
+    for (const a of lay.antSections) if (a.shelf) for (const u of a.subs) pan(u.x, a.shelf, u.w, T); // полиця між стійками
+    for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T); // стійки — від дна до даху
     for (const s of lay.sections) {
-      for (const y of s.shelves) { pan(s.x, y, s.w, T); if (s.stiff) pan(s.x, y - 70, s.w, 70); } // широка — планка 70 спереду
-      for (const y of s.rods) {
-        line(s.x + 20, y, s.x + s.w - 20, y, 'rod');
-        const k = Math.max(2, Math.floor(s.w / 110));
-        for (let j = 0; j < k; j++) {
-          const hx = s.x + 50 + ((s.w - 100) * j) / Math.max(1, k - 1);
-          out.push(`<path d="M${hx},${Y(y)} v40 l-45,45 h90 z" class="hang"/>`);
+      for (const u of s.subs) { // частини між стійками
+        for (const y of s.shelves) { pan(u.x, y, u.w, T); if (s.stiff) pan(u.x, y - 70, u.w, 70); } // широка — планка 70 спереду
+        for (const y of s.rods) {
+          line(u.x + 20, y, u.x + u.w - 20, y, 'rod');
+          const k = Math.max(2, Math.floor(u.w / 110));
+          for (let j = 0; j < k; j++) {
+            const hx = u.x + 50 + ((u.w - 100) * j) / Math.max(1, k - 1);
+            out.push(`<path d="M${hx},${Y(y)} v40 l-45,45 h90 z" class="hang"/>`);
+          }
         }
+        for (const d of s.drawers) { rect(u.x + 2, d.y + 2, u.w - 4, d.h - 4, 'drw', ` style="fill:${fc}"`); rect(u.x + u.w / 2 - 60, d.y + d.h - 40, 120, 12, 'hdl'); }
       }
-      for (const d of s.drawers) { rect(s.x + 2, d.y + 2, s.w - 4, d.h - 4, 'drw', ` style="fill:${fc}"`); rect(s.x + s.w / 2 - 60, d.y + d.h - 40, 120, 12, 'hdl'); }
+      for (const st of s.stands) pan(st, y0, T, y1 - y0); // стійка
       const cy = y1 - 120;
       out.push(`<circle cx="${s.x + s.w / 2}" cy="${Y(cy)}" r="75" class="nb"/><text x="${s.x + s.w / 2}" y="${Y(cy)}" class="nbt">${s.i + 1}</text>`);
     }
@@ -221,7 +224,8 @@ function draw(svg, view) {
   }
   // Розміри: секції (знизу), ширина, висота праворуч, глибина
   const dimH = (a, b, y, t) => { line(a, y, b, y, 'dim'); line(a, y - 25, a, y + 25, 'dim'); line(b, y - 25, b, y + 25, 'dim'); text((a + b) / 2, y + 22, t); };
-  if (view === 'inside') for (const s of lay.sections) dimH(s.x, s.x + s.w, -110, Math.round(s.w));
+  // ширини модулів (зовнішні, з боковинами); один модуль — лише загальна ширина
+  if (lay.modules > 1) for (const m of lay.modW) dimH(m.x0, m.x1, -110, Math.round(m.x1 - m.x0));
   dimH(0, W, -230, W);
   line(W + 120, 0, W + 120, H, 'dim');
   text(W + 200, H / 2, `${H}`, 'dt', true);
@@ -240,12 +244,12 @@ function scheme() {
   fit.textContent = lay.over > 0
     ? `Секції ширші за шафу на ${lay.over} мм — зменште свою ширину`
     : lay.tooLong
-      ? 'Лист ДСП — 2800 мм (чистого 2770): секція ширша — додайте ще одну секцію'
+      ? 'Модуль шафи — до 1500 мм: секція ширша — додайте ще одну секцію'
     : lay.tooTall
       ? `Боковина ${lay.mainTop} мм — довша за лист (2770): додайте антресоль`
     : narrow.length
       ? `Секція ${narrow[0].i + 1} вузька (${Math.round(narrow[0].w)} мм) — приберіть секцію або зменште інші`
-      : `${P.types[S.type].name} ${S.W}×${S.H}×${S.D} · ${sn} ${sn === 1 ? 'секція' : sn < 5 ? 'секції' : 'секцій'}${S.type === 'kupe' ? ` · ${kupeDoors(S).n} двері` : ''}${lay.modules > 1 ? ` · ${lay.modules} модулі (лист 2800)` : ''}`;
+      : `${P.types[S.type].name} ${S.W}×${S.H}×${S.D} · ${sn} ${sn === 1 ? 'секція' : sn < 5 ? 'секції' : 'секцій'}${S.type === 'kupe' ? ` · ${kupeDoors(S).n} двері` : ''}${lay.modules > 1 ? ` · ${lay.modules} ${lay.modules < 5 ? 'модулі' : 'модулів'}` : ''}`;
 }
 
 // ---------- Секції ----------
@@ -619,6 +623,13 @@ for (const k of ['W', 'H', 'D']) $(k).onchange = () => { S[k] = +$(k).value; if 
 $('antH').onchange = () => { S.antresol = clamp($('antH').value, 300, 800, 450); render(); };
 $('sidesF').onchange = () => { S.sidesF = $('sidesF').checked; render(); };
 $('frameW').onchange = () => { S.frameW = clamp($('frameW').value, 70, 300, 70); render(); };
+// Живий перегляд: схема й ціна оновлюються вже під час набору (коли число в допустимих межах); «Готово» — застосувати й сховати клавіатуру
+for (const k of ['W', 'H', 'D', 'antH', 'frameW']) $(k).addEventListener('input', () => {
+  const el = $(k), v = +el.value;
+  if (!el.value || v < +el.min || v > +el.max) return;
+  if (k === 'antH') S.antresol = v; else S[k] = v;
+  render();
+});
 $('led').onchange = () => { S.led = $('led').checked; render(); };
 $('antShelf').onchange = () => { S.antShelf = $('antShelf').checked; render(); };
 $('prof-all').onclick = () => { profAll = !profAll; render(); };

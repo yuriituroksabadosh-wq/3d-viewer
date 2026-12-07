@@ -14,6 +14,8 @@ const RETURN = 100; // заворот планки обрамлення для �
 const STIFF_W = 1000; // ширша секція — полиці з планкою жорсткості спереду
 const STIFF_H = 70;
 const SHEET_L = 2770; // лист ДСП 2800, чистого після обрізки — 2770: найдовша деталь
+export const MOD_MAX = 1500; // модуль (корпус) не ширший за 1500 з боковинами: ширшу шафу ділимо на модулі (2000 → 2×1000)
+const MOD_IN = MOD_MAX - 2 * T; // всередині модуля
 
 /** Висота антресолі: число (0 / 350 / 450 / 600); стара галочка true = 450. */
 const antOf = (c) => { const v = typeof c.antresol === 'number' ? c.antresol : c.antresol ? 450 : 0; return v > 0 ? Math.min(800, Math.max(300, v)) : 0; };
@@ -41,7 +43,7 @@ export function layoutW(c) {
   const Dsh = kupe ? D - 100 : D - 20; // глибина полиць (у купе — мінус зона дверей)
   const secs = c.sections || [];
   const n = Math.max(1, secs.length);
-  // Ширини: задані вручну лишаються, решту ділимо порівну. Лист 2800 (чистого 2770): дах і дно модуля не довші,
+  // Ширини: задані вручну лишаються, решту ділимо порівну. Модуль — до 1500 мм (як роблять у цеху: 2000 → 2 модулі по 1000),
   // тож широку шафу ділимо на модулі по перегородках — на стику дві боковини (2×18) замість перегородки.
   const fixed = secs.filter((s) => s.w > 0);
   const fixedSum = fixed.reduce((a, s) => a + s.w, 0);
@@ -53,7 +55,7 @@ export function layoutW(c) {
     ws = secs.map((s) => (s.w > 0 ? s.w : autoW));
     // Скільки модулів треба (жадібно), потім стики ставимо на перегородки, найближчі до рівного поділу
     let nj = new Set(), run = 0;
-    ws.forEach((w, i) => { if (i > 0 && run + T + w > SHEET_L) { nj.add(i - 1); run = w; } else run += (i > 0 ? T : 0) + w; });
+    ws.forEach((w, i) => { if (i > 0 && run + T + w > MOD_IN) { nj.add(i - 1); run = w; } else run += (i > 0 ? T : 0) + w; });
     if (nj.size) {
       const m = nj.size + 1, ends = [];
       let acc = 0;
@@ -67,14 +69,14 @@ export function layoutW(c) {
       }
       const cut = [...bal].sort((p, q) => p - q);
       let ok = cut.length === m - 1, from = 0;
-      for (const j of [...cut, ws.length - 1]) { if (ends[j] - from > SHEET_L) ok = false; from = ends[j] + T; }
+      for (const j of [...cut, ws.length - 1]) { if (ends[j] - from > MOD_IN) ok = false; from = ends[j] + T; }
       if (ok) nj = new Set(cut);
     }
     if ([...nj].join() === [...joints].join()) break;
     joints = nj;
   }
   const over = Math.round(ws.reduce((a, w) => a + w, 0) - clear);
-  const tooLong = ws.some((w) => w > SHEET_L); // секція ширша за лист — треба ще перегородку
+  const tooLong = ws.some((w) => w > MOD_IN); // секція ширша за модуль 1500 — треба ще секцію
   let x = ix0;
   const out = secs.map((s, i) => {
     const w = Math.max(0, ws[i]);
@@ -100,7 +102,16 @@ export function layoutW(c) {
       evenShelves(y0 + 3 * dh + 10, top);
     }
     sec.jl = joints.has(i - 1); sec.jr = joints.has(i); // стик модулів зліва / справа
-    sec.stiff = w > STIFF_W; // полиці ширші за 1000 прогинаються — спереду під кожною планка 70×18
+    // Розпашна: на секцію максимум 2 фасади (петлі — на боковину/перегородку). Ширша — ставимо стійки,
+    // кожна частина ≤ 2 фасадів по 700; полиці, штанги й шухляди — між стійками
+    // (3 фасади → частини 2+1, ширина частин пропорційна кількості фасадів)
+    const need = !kupe && !sec.open ? Math.max(1, Math.ceil((w + 2 * T - 3) / DOOR_MAX)) : 1;
+    const m = Math.ceil(need / 2);
+    const cnt = Array.from({ length: m }, (_, j) => (j < m - 1 ? 2 : need - 2 * (m - 1)));
+    sec.subs = []; sec.stands = [];
+    let sx = x;
+    cnt.forEach((k, j) => { const sw = ((w - (m - 1) * T) * k) / need; sec.subs.push({ x: sx, w: sw }); sx += sw; if (j < m - 1) { sec.stands.push(Math.round(sx)); sx += T; } });
+    sec.stiff = Math.max(...sec.subs.map((u) => u.w)) > STIFF_W; // полиці ширші за 1000 прогинаються — спереду під кожною планка 70×18
     x += w + T + (joints.has(i) ? T : 0);
     return sec;
   });
@@ -108,18 +119,25 @@ export function layoutW(c) {
   const jointX = out.filter((s) => s.jr).map((s) => s.x + s.w); // ліва грань подвійної боковини на стику модулів
   // Антресоль: свої секції (antSecs) або як унизу (0)
   const an = Math.min(6, Math.max(0, Math.round(+c.antSecs || 0)));
-  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr, open: s.open, jl: s.jl, jr: s.jr }));
+  let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr, open: s.open, jl: s.jl, jr: s.jr, msubs: s.subs, mstands: s.stands }));
   // Свої: n секцій, у розпашній — по одному фасаду на секцію (тобто n фасадів)
   if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw, one: true })); }
   // Полиця в антресолі — посередині висоти кожної секції (якщо влазить)
   if (antH && c.antShelf && antH - 2 * T >= 280) for (const s of antSections) s.shelf = Math.round(mainTop + antH / 2 - T / 2);
   const aparts = antH ? antSections.slice(0, -1).filter((s) => !s.jr).map((s) => s.x + s.w) : [];
   // Стійки в антресолі: секція ширша за 1000 — ділимо стійками, щоб дах і полиця не провисали
-  if (antH) for (const s of antSections) if (s.w > 1000) {
-    const k = Math.ceil(s.w / 1000), pw = (s.w - (k - 1) * T) / k;
+  // Стійка — від дна до даху антресолі; полиця — між стійками (не на всю ширину). Над стійками основного — теж стійки.
+  for (const s of antSections) {
+    // над стійками основної — ті самі стійки (якщо частини не ширші за 1000)
+    if (antH && s.msubs?.length > 1 && s.msubs.every((u) => u.w <= 1000)) { s.subs = s.msubs; s.stands = s.mstands; aparts.push(...s.stands); continue; }
+    const k = antH ? Math.max(s.msubs?.length || 1, Math.ceil(s.w / 1000)) : 1, pw = (s.w - (k - 1) * T) / k;
     s.stands = Array.from({ length: k - 1 }, (_, j) => Math.round(s.x + (j + 1) * pw + j * T));
+    s.subs = Array.from({ length: k }, (_, j) => ({ x: s.x + j * (pw + T), w: pw }));
     aparts.push(...s.stands);
   }
+  // Ширини модулів (зовнішні, з боковинами) — для розміру на схемі
+  const edges = [bx0, ...jointX.map((jx) => jx + T), bx0 + BW];
+  const modW = edges.slice(1).map((e, k) => ({ x0: edges[k], x1: e }));
   // Купе: двері лише над секціями між крайніми відкритими (відкриті з краю — без дверей, двері до перегородки)
   let a = 0, b = out.length - 1;
   while (a <= b && out[a].open) a++;
@@ -129,7 +147,7 @@ export function layoutW(c) {
   return {
     T, PLINTH, kupe, fw, sf, sides, back, bx0, BW, topY, antH, mainTop, ix0, Wi, Hi, y0, y1, D, Dsh,
     sections: out, parts, antSections, aparts, over, clear, free: sides, doorSpan,
-    jointX, modules: jointX.length + 1, tooLong, tooTall: mainTop > SHEET_L,
+    jointX, modules: jointX.length + 1, modW, tooLong, tooTall: mainTop > SHEET_L,
   };
 }
 
@@ -160,10 +178,15 @@ export function swingDoors(c, lay = layoutW(c)) {
       let x0 = s.x - (s.jl ? T : T / 2), x1 = s.x + s.w + (s.jr ? T : T / 2);
       if (s.i === 0) x0 = lay.bx0;
       if (s.i === secs.length - 1) x1 = lay.bx0 + lay.BW;
-      const need = Math.max(1, Math.ceil((x1 - x0 - 3) / DOOR_MAX)); // фасад не ширший за 700
-      const k = s.one || s.dr === 'L' || s.dr === 'R' || !s.dr ? need : Math.max(2, need);
-      const w = (x1 - x0) / k;
-      for (let j = 0; j < k; j++) doors.push({ x: x0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? (s.dr ? s.dr === 'R' : s.i % 2 === 1) : j >= k / 2 });
+      // межі частин: по центру стійок (фасади кріпляться на стійку)
+      const bs = [x0, ...(s.stands || []).map((st) => st + T / 2), x1];
+      for (let p = 0; p + 1 < bs.length; p++) {
+        const p0 = bs[p], p1 = bs[p + 1];
+        const need = Math.max(1, Math.ceil((p1 - p0 - 3) / DOOR_MAX)); // фасад не ширший за 700
+        const k = bs.length > 2 || s.one || s.dr === 'L' || s.dr === 'R' || !s.dr ? need : Math.max(2, need);
+        const w = (p1 - p0) / k;
+        for (let j = 0; j < k; j++) doors.push({ x: p0 + j * w + 1.5, y: a + 1.5, w: w - 3, h: b - a - 3, sec: s.i, top: a > PLINTH, right: k === 1 ? (s.dr && bs.length === 2 ? s.dr === 'R' : (s.i + p) % 2 === 1) : j >= k / 2 });
+      }
     }
   };
   row(lay.sections, PLINTH, lay.mainTop);
@@ -221,24 +244,26 @@ export function estimateW(cfg, P, over = {}) {
     if (lay.back) { q.hdf += A(lay.BW, lay.antH); q.hdfP += L(lay.BW, lay.antH); }
     q.holes += 16 + lay.aparts.length * 4;
     s.misc += C.fixings * (2 + lay.aparts.length);
-    for (const as of lay.antSections) if (as.shelf) { cp(as.w - 2, lay.Dsh - 20); q.holes += V.holesShelf; s.misc += C.fixings * 0.5; }
+    for (const as of lay.antSections) if (as.shelf) { const k = as.subs.length; cp(as.subs[0].w - 2, lay.Dsh - 20, k); q.holes += k * V.holesShelf; s.misc += C.fixings * 0.5 * k; }
   }
   for (const sec of lay.sections) {
-    cp(sec.w - 2, lay.Dsh - 20, sec.shelves.length);
-    if (sec.stiff) cp(sec.w - 2, STIFF_H, sec.shelves.length); // планка жорсткості під полицею
-    q.holes += sec.shelves.length * V.holesShelf;
-    s.misc += C.fixings * (1 + sec.shelves.length * 0.5);
-    for (let j = 0; j < sec.rods.length; j++) s.rods += (sec.w / 1000) * C.rodM + C.rodHolders;
+    const m = sec.subs.length, sw = (sec.w - (m - 1) * T) / m; // частини між стійками (середня ширина — для ціни)
+    if (m > 1) { cp(lay.Hi, Dp, m - 1); q.holes += (m - 1) * 8; } // стійки
+    cp(sw - 2, lay.Dsh - 20, sec.shelves.length * m);
+    if (sec.stiff) cp(sw - 2, STIFF_H, sec.shelves.length * m); // планка жорсткості під полицею
+    q.holes += sec.shelves.length * m * V.holesShelf;
+    s.misc += C.fixings * (m + sec.shelves.length * m * 0.5);
+    for (let j = 0; j < sec.rods.length * m; j++) s.rods += (sw / 1000) * C.rodM + C.rodHolders;
     if (sec.drawers.length) {
-      const n = sec.drawers.length;
+      const n = sec.drawers.length * m;
       const dd = lay.Dsh - 60;
       // Ящики як на кухні: ДСП-ящик (коробка з плити + напрямні) або метабокс / Blum (готова коробка)
       const dk = C.drawers?.[c.drawerKit] || C.drawers?.dsp_ball || { price: C.drawer, box: true };
       if (dk.box) {
-        cp(dd, 150, 2 * n); cp(sec.w - 80, 150, 2 * n);
-        q.hdf += n * A(sec.w - 80, dd); q.hdfP += n * L(sec.w - 80, dd);
+        cp(dd, 150, 2 * n); cp(sw - 80, 150, 2 * n);
+        q.hdf += n * A(sw - 80, dd); q.hdfP += n * L(sw - 80, dd);
       }
-      cp(sec.w - 4, 196, n); // фасадики ящиків у декор корпусу
+      cp(sw - 4, 196, n); // фасадики ящиків у декор корпусу
       q.holes += n * V.holesDrawer;
       s.drawers += n * drawerPrice(dk, lay.Dsh);
     }
