@@ -155,11 +155,12 @@ export function estimateC(cfg, P, over = {}) {
   const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const k = C.markup;
   const lines = [];
-  const add = (name, cost) => {
+  const add = (name, cost, kk = k) => {
     if (!(cost > 0)) return;
     const l = lines.find((x) => x.name === name);
-    if (l) l.sum += cost * k; else lines.push({ name, sum: cost * k });
+    if (l) l.sum += cost * kk; else lines.push({ name, sum: cost * kk });
   };
+  const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
   add(lay.bath ? 'Корпус (вологостійкий) і полиці' : 'Корпус і полиці', carcMat + carcSrv);
   // Фасади
   const fronts = frontsC(c, lay);
@@ -179,8 +180,8 @@ export function estimateC(cfg, P, over = {}) {
   const dLo = fronts.length ? facadeCost(0) : 0, dHi = fronts.length ? facadeCost(1) : 0;
   add(`Фасади: ${P.facade?.[c.facade]?.name || ''}`, (dLo + dHi) / 2);
   const FUR = 'Фурнітура: напрямні, петлі, ручки, кріплення';
-  add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.base);
-  add(FUR, s.drawers + s.hinges + s.flaps + s.handles);
+  add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.base, hk);
+  add(FUR, s.drawers + s.hinges + s.flaps + s.handles, hk);
   if (c.led) add('Підсвітка', C.ledM * (W / 1000) + C.ledKit);
   const total = lines.reduce((a, l) => a + l.sum, 0);
   const fSpread = ((dHi - dLo) / 2) * k;

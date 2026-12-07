@@ -563,7 +563,7 @@ function cabinetCfg(c) {
     facade: KP.facade[c.facade] ? c.facade : 'kronospan', hardware: KP.hardware[c.hardware] ? c.hardware : 'mid', drawers: KP.drawers[c.drawers] ? c.drawers : 'dsp_ball', handles: c.handles === 'push' ? 'push' : 'handles', led: !!c.led,
   };
 }
-const CPC = { ...CP, facade: KP.facade, cost: { ...CC, viyar: KC.viyar, facades: KC.facades, drawers: KC.drawers, hinge: KC.hinge, handle: KC.handle, hangers: KC.hangers } };
+const CPC = { ...CP, facade: KP.facade, cost: { viyar: KC.viyar, facades: KC.facades, drawers: KC.drawers, hinge: KC.hinge, handle: KC.handle, hangers: KC.hangers, ...CC } }; // фурнітура тумб — своя (cabinet-cost.json), інше — з кухні
 function cabinetQuote(cfg) {
   const r = estimateC(cfg, CPC);
   const range = (over) => { const e = estimateC(cfg, CPC, over); return { low: e.low, high: e.high }; };
