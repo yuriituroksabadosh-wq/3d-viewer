@@ -308,7 +308,7 @@ function rows() {
       sh.onchange = () => { s.sh = sh.value === '' ? null : +sh.value; render(); };
       sub.append(sh);
     }
-    if (S.type === 'swing') {
+    if (S.type === 'swing' && s.type !== 'open') {
       // Двері секції: авто, одні з петлями зліва/справа, дві
       const dr = document.createElement('select');
       dr.className = 'k-dr';
@@ -794,8 +794,31 @@ $('scheme-min').onclick = () => {
   schemeMin(on);
   localStorage.setItem('m3-scheme-min', on ? '1' : '0');
 };
-document.addEventListener('focusin', (e) => { if (numInp(e.target)) schemeCard.classList.add('typing'); });
-document.addEventListener('focusout', (e) => { if (numInp(e.target)) schemeCard.classList.remove('typing'); });
+// Поле, яке вводять, — одразу під схемою (а не під клавіатурою чи за схемою)
+const showField = () => {
+  const el = document.activeElement;
+  if (!numInp(el)) return;
+  const box = el.closest('label, .k-row') || el;
+  const top = schemeCard.getBoundingClientRect().bottom + 10;
+  const r = box.getBoundingClientRect();
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  if (r.top < top || el.getBoundingClientRect().bottom > vh - 10) window.scrollBy({ top: r.top - top, behavior: 'smooth' });
+};
+let kbT = 0;
+document.addEventListener('focusin', (e) => {
+  if (!numInp(e.target)) return;
+  clearTimeout(kbT);
+  schemeCard.classList.add('typing');
+  document.body.classList.add('kb');
+  setTimeout(showField, 60);
+  setTimeout(showField, 400); // після того, як клавіатура виїхала
+});
+document.addEventListener('focusout', (e) => {
+  if (!numInp(e.target)) return;
+  // перехід на інше поле — без миготіння
+  kbT = setTimeout(() => { if (!numInp(document.activeElement)) { schemeCard.classList.remove('typing'); document.body.classList.remove('kb'); } }, 80);
+});
+window.visualViewport?.addEventListener('resize', () => setTimeout(showField, 50));
 // «Готово» над схемою: pointerdown без фокусу, щоб поле не втрачало значення до blur
 $('done').addEventListener('pointerdown', (e) => e.preventDefault());
 $('done').onclick = () => { if (numInp(document.activeElement)) document.activeElement.blur(); };

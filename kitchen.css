@@ -219,3 +219,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .w-page .k-warn[hidden] { display: none; }
 .w-page .k-row .k-sub { grid-column: 2 / 5; display: flex; gap: 6px; }
 .w-page .k-row .k-sub select { flex: 1; min-width: 0; }
+/* Шафа, клавіатура телефона: схема менша, «Готово» в рядку з підписом, нижня панель ховається, поле — під схемою й підсвічене */
+.w-page .k-scheme-card.typing { padding-bottom: 6px; }
+.w-page .k-scheme-card.typing .k-scheme { height: 120px; }
+.w-page .k-scheme-card.typing .k-fit { margin: 2px 96px 0 0; text-align: left; font-size: 12px; min-height: 30px; display: flex; align-items: center; }
+.w-page .k-scheme-card.typing .k-done { position: absolute; right: 12px; bottom: 6px; margin: 0; }
+body.w-page.kb .k-bar { display: none; }
+body.w-page.kb .k-main { padding-bottom: 50vh; }
+.w-page label:focus-within { color: var(--gold); font-weight: 700; }
+.w-page input[type="number"]:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); background: #fffaf2; }
