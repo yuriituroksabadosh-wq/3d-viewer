@@ -212,8 +212,8 @@ function draw(svg, view) {
     for (const d of swingDoors(c, lay)) {
       rect(d.x, d.y, d.w, d.h, 'door', ` style="fill:${fd}"`);
       const hx = d.right ? d.x + 50 : d.x + d.w - 62;
-      // Ручка-релінг SA.1000 (1000 мм), центр на 1100 від підлоги; антресоль — push-to-open, без ручок
-      if (!d.top) { const len = Math.min(1000, d.h - 200), cy = Math.min(1100, d.y + d.h - 100 - len / 2); rect(hx, cy - len / 2, 12, len, 'hdl'); }
+      // Ручка-релінг SA.1000 (1000 мм) — від низу фасада вгору (верх ≈ 1100 від підлоги); антресоль — push-to-open, без ручок
+      if (!d.top) rect(hx, d.y, 12, Math.min(1000, d.h), 'hdl');
       size(d.x, d.y, d.w, d.h);
     }
   }
