@@ -276,11 +276,16 @@ function rows() {
     w.min = '250';
     w.max = '1500';
     w.step = '10';
-    w.placeholder = `${Math.round(lay.sections[i]?.w || 0)}`;
-    w.value = s.w > 0 ? s.w : '';
-    w.title = 'Ширина секції, мм (порожньо — авто)';
-    w.setAttribute('aria-label', `Секція ${i + 1}: ширина, мм (порожньо — авто)`);
-    w.onchange = () => { const v = Math.round(+w.value || 0); s.w = v >= 250 ? Math.min(1500, v) : 0; render(); };
+    // Ширина секції для клієнта — з боковинами: своя боковина (край / стик модулів) — 18, перегородка — навпіл.
+    // Тоді секції в сумі = ширина корпусу і збігаються з розмірами модулів на схемі. Усередині зберігаємо чисту ширину.
+    const ls = lay.sections[i] || {};
+    const edge = lay.sides ? lay.T : 0;
+    const add = (i === 0 ? edge : ls.jl ? lay.T : lay.T / 2) + (i === S.sections.length - 1 ? edge : ls.jr ? lay.T : lay.T / 2);
+    w.placeholder = `${Math.round((ls.w || 0) + add)}`;
+    w.value = s.w > 0 ? Math.round(s.w + add) : '';
+    w.title = 'Ширина секції з боковинами, мм (порожньо — авто)';
+    w.setAttribute('aria-label', `Секція ${i + 1}: ширина з боковинами, мм (порожньо — авто)`);
+    w.onchange = () => { const v = Math.round(+w.value || 0); s.w = v >= 250 ? Math.min(1500, v) - add : 0; render(); };
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'k-del';
