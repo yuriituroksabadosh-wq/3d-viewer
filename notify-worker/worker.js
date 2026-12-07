@@ -104,7 +104,7 @@ const tgApi = (env, method, body) => fetch(`https://api.telegram.org/bot${env.BO
 }).then((r) => r.json()).catch(() => ({ ok: false }));
 const toManager = (env, text, quiet = false) => tgApi(env, 'sendMessage', { chat_id: env.CHAT_ID, text, parse_mode: 'HTML', disable_notification: quiet, disable_web_page_preview: true });
 
-const STALE = 'Ця пропозиція від М3 Меблі більше не актуальна. З питаннями — звертайтеся до менеджера.';
+const STALE = 'Ця пропозиція від М3 більше не актуальна. З питаннями — звертайтеся до менеджера.';
 
 /** Прибрати повідомлення бота: видалити (до 48 год), інакше — переписати на «не актуальна» без кнопок. */
 async function retract(env, chat, id) {
@@ -253,7 +253,7 @@ async function onUpdate(request, env) {
   // Клієнт: /start — привітання; інше — передаємо менеджеру
   if (/^\/start\b/.test(text)) {
     // Постійні кнопки під полем вводу — клієнтові не треба нічого писати
-    await reply('Вітаємо! Це бот М3 Меблі 🙂\n\n🧮 <b>Прорахунок кухні</b> — зберіть кухню з модулів і одразу побачите орієнтовну ціну.\n🚪 <b>Конструктор шафи</b> — шафа-купе чи розпашна, теж з ціною.\n✉️ <b>Написати менеджеру</b> — з будь-яким питанням.\n\nКнопки — внизу екрана. Тут також з\'являтимуться ваші 3D-проєкти.', { reply_markup: mainKb });
+    await reply('Вітаємо! Це бот М3 🙂\n\n🧮 <b>Прорахунок кухні</b> — зберіть кухню з модулів і одразу побачите орієнтовну ціну.\n🚪 <b>Конструктор шафи</b> — шафа-купе чи розпашна, теж з ціною.\n✉️ <b>Написати менеджеру</b> — з будь-яким питанням.\n\nКнопки — внизу екрана. Тут також з\'являтимуться ваші 3D-проєкти.', { reply_markup: mainKb });
     return new Response('ok');
   }
   if (text === BTN_MANAGER) {
@@ -792,7 +792,7 @@ async function kitchenPdf(request, env, pr = PROD.k) {
     fd.append('document', new Blob([pdf], { type: 'application/pdf' }), pr.file);
     return fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch(() => ({ ok: false }));
   };
-  const r = await send(id, `Ваш прорахунок ${pr.gen} від М3 Меблі. Ціна орієнтовна — точну менеджер порахує після заміру.`);
+  const r = await send(id, `Ваш прорахунок ${pr.gen} від М3. Ціна орієнтовна — точну менеджер порахує після заміру.`);
   await send(String(env.CHAT_ID), `📄 PDF прорахунку ${pr.gen}\nХто: ${whoK(tgUser, u.phone)}`, true);
   if (r.ok) await dayAdd(env, (t) => { t.pdfs++; }, undefined, pr.key);
   return json({ ok: !!r.ok }, h);

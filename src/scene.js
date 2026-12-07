@@ -16,7 +16,7 @@ export function createViewer(canvas) {
   renderer.toneMappingExposure = 1;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#e9e5de');
+  scene.background = new THREE.Color('#ebe4d8');
 
 // М'яке «студійне» освітлення-середовище: білі фасади лишаються білими, текстури читаються.
   // Рахується один раз при старті, на кадри не впливає.

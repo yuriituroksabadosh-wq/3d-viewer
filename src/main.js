@@ -174,7 +174,7 @@ async function main() {
   const expiry = SHOT ? null : await expiryOf(name);
   if (isExpired(expiry)) {
     $('loader').classList.add('done');
-    showError(`Термін дії цієї пропозиції минув ${uaDate(expiry)}. Ціни могли змінитися — напишіть менеджеру М3 Меблі @${MANAGER_TELEGRAM}, і ми оновимо пропозицію.`);
+    showError(`Термін дії цієї пропозиції минув ${uaDate(expiry)}. Ціни могли змінитися — напишіть менеджеру М3 @${MANAGER_TELEGRAM}, і ми оновимо пропозицію.`);
     $('title').textContent = 'Пропозиція завершилась';
     notify('expired', name, name, tg);
     return;
@@ -202,7 +202,7 @@ async function main() {
       // Проєкт відмінено (tools/revoke-order.mjs) — не чекаємо публікації, одразу кажемо
       if (notYet && await isRevoked(name)) {
         $('loader').classList.add('done');
-        showError('Доступ до цієї 3D-моделі закрито. З питаннями — звертайтеся до М3 Меблі.');
+        showError('Доступ до цієї 3D-моделі закрито. З питаннями — звертайтеся до М3.');
         $('title').textContent = 'Доступ закрито';
         return;
       }
@@ -227,7 +227,7 @@ async function main() {
   const subtitle = [model.info?.prefix, model.info?.order && model.info.order !== model.info.prefix ? model.info.order : ""].filter(Boolean).join(" · ");
   $('title').textContent = subtitle ? `${model.name} · ${subtitle}` : model.name;
   $('loader-name').textContent = model.name;
-  document.title = `${model.name} — М3 Меблі`;
+  document.title = `${model.name} — М3`;
   $('loader-fill').style.width = '100%';
   $('loader').classList.add('done');
   if (!SHOT) viewer.intro();
@@ -608,9 +608,9 @@ async function main() {
   share.addEventListener('click', async () => {
     const url = window.location.href;
     if (inTelegram && tg.openTelegramLink) {
-      tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent('3D-модель від М3 Меблі')}`);
+      tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent('3D-модель від М3')}`);
     } else if (navigator.share) {
-      try { await navigator.share({ title: `${model.name} — М3 Меблі`, url }); } catch { /* скасовано */ }
+      try { await navigator.share({ title: `${model.name} — М3`, url }); } catch { /* скасовано */ }
     } else {
       try { await navigator.clipboard.writeText(url); toast($('toast'), 'Посилання скопійовано'); }
       catch { window.prompt('Скопіюйте посилання:', url); }

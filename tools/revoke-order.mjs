@@ -52,7 +52,7 @@ const token = JSON.parse(fs.readFileSync('bot.config.json', 'utf8')).botToken;
 const tg = (method, body) => fetch(`https://api.telegram.org/bot${token}/${method}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 }).then((r) => r.json()).catch(() => ({ ok: false }));
-const STALE = 'Ця пропозиція від М3 Меблі більше не актуальна.';
+const STALE = 'Ця пропозиція від М3 більше не актуальна.';
 
 // ---- 1. Картки в твоєму чаті ----
 const msgFile = path.join('keys', `${slug}.msg.json`);

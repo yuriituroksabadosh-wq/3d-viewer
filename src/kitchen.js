@@ -5,7 +5,7 @@ import P from './kitchen-prices.json';
 import { autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
 import { NOTIFY_URL } from './notify.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
-import logoUrl from './assets/logo-m3-full.png';
+import { brandHeader } from './brand-pdf.js';
 
 const $ = (id) => document.getElementById(id);
 const tg = window.Telegram?.WebApp;
@@ -616,13 +616,7 @@ async function pdfPage() {
     if (line) { x.fillText(line, px, py); py += s * lh; }
     return py;
   };
-  const logo = new Image();
-  await new Promise((ok) => { logo.onload = ok; logo.onerror = ok; logo.src = logoUrl; });
-  if (logo.naturalWidth) x.drawImage(logo, M, 36, 150 * logo.naturalWidth / logo.naturalHeight, 150);
-  text('Прорахунок кухні', M + 210, 128, 700, 38);
-  text(new Date().toLocaleDateString('uk-UA'), W - M, 100, 400, 24, '#8a7f6c', 'right');
-  if (Q.st?.phone) text(Q.st.phone, W - M, 140, 400, 24, '#8a7f6c', 'right');
-  let y = 214;
+  let y = await brandHeader(x, W, M, 'Прорахунок кухні', [new Date().toLocaleDateString('uk-UA'), Q.st?.phone]);
   const put = async (draw, maxH) => {
     const { img, ratio } = await svgImage(draw);
     let w = W - 2 * M, h = w * ratio;

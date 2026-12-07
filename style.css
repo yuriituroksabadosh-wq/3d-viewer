@@ -1,14 +1,22 @@
+/* Фірмові кольори М3 (з логотипу): чорне коло, кремові літери, золоте кільце, горіх */
 :root {
-  --bg: #f4f1ec;
-  --stage: #e9e5de;
-  --surface: #ffffff;
-  --text: #1d1d1f;
-  --hint: #74716c;
-  --border: #e2ddd4;
-  --accent: #2481cc;
+  --ink: #15120f;        /* чорне тло логотипу */
+  --ink-2: #221d18;
+  --cream: #eadfcc;      /* літери */
+  --gold: #c9a46a;       /* кільце */
+  --gold-2: #a8834c;
+  --gold-grad: linear-gradient(160deg, #dcbb84, #a8834c);
+  --wood: #8b5a2b;
+  --bg: #f5efe4;
+  --stage: #ebe4d8;
+  --surface: #fbf8f2;
+  --text: #1d1a16;
+  --hint: #7a7266;
+  --border: #e4d9c6;
+  --accent: #a8834c;
   --accent-text: #ffffff;
-  --btn: #f0ece5;
-  --btn-text: #1d1d1f;
+  --btn: #f1e9db;
+  --btn-text: #1d1a16;
   color-scheme: light;
 }
 
@@ -40,10 +48,13 @@ body {
   padding: 8px 12px;
   font-weight: 600;
   font-size: 17px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--ink);
+  color: var(--cream);
+  border-bottom: 1px solid var(--gold-2);
+  padding-top: max(8px, env(safe-area-inset-top));
 }
-#header .logo { height: 34px; width: auto; flex: none; }
+#header .logo { height: 40px; width: 40px; flex: none; border-radius: 50%; }
+#header .icon-btn { background: var(--ink-2); color: var(--cream); border-color: rgba(201, 164, 106, 0.45); }
 #title {
   flex: 1;
   min-width: 0;
@@ -65,9 +76,6 @@ body {
   cursor: pointer;
 }
 .icon-btn[hidden] { display: none; }
-/* Логотип темний і кольоровий: на темній темі Telegram кладемо його на світлу підкладку */
-:root[data-scheme="dark"] .logo,
-:root[data-scheme="dark"] .watermark { background: #f4f1ec; border-radius: 8px; padding: 3px; }
 
 /* Екран завантаження з логотипом */
 #loader {
@@ -78,27 +86,24 @@ body {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: var(--stage);
+  background: radial-gradient(circle at 50% 38%, #2a241e 0%, var(--ink) 70%);
   transition: opacity 0.5s ease;
   z-index: 2;
 }
 #loader.done { opacity: 0; pointer-events: none; }
-/* Кругла фірмова плашка: бежеве тло і тонке золоте коло, як у логотипі М3 */
+/* Кругле лого з золотим світінням, як на вивісці */
 #loader .badge {
-  width: min(240px, 62vw);
+  width: min(250px, 64vw);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #fbf7f1 0%, #f1e8dc 100%);
-  box-shadow: 0 0 0 2px #c9a46a, 0 10px 30px rgba(80, 60, 30, 0.12);
-  display: grid;
-  place-items: center;
+  box-shadow: 0 0 40px rgba(220, 170, 90, 0.35), 0 12px 36px rgba(0, 0, 0, 0.5);
   animation: pulse 1.8s ease-in-out infinite;
 }
-#loader .badge img { width: 74%; height: auto; }
-#loader-name { font-weight: 700; font-size: 20px; color: var(--text); text-align: center; padding: 0 16px; }
-.loader-bar { width: min(300px, 70vw); height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.1); overflow: hidden; }
-#loader-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #c9a46a, #8b6a3e); transition: width 0.2s; }
-#loader-text { font-size: 13px; color: var(--hint); font-variant-numeric: tabular-nums; }
+#loader .badge img { width: 100%; height: 100%; display: block; }
+#loader-name { font-weight: 700; font-size: 20px; color: var(--cream); text-align: center; padding: 0 16px; letter-spacing: 0.02em; }
+.loader-bar { width: min(300px, 70vw); height: 4px; border-radius: 2px; background: rgba(234, 223, 204, 0.15); overflow: hidden; }
+#loader-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a8834c, #e6c48a); transition: width 0.2s; }
+#loader-text { font-size: 13px; color: rgba(234, 223, 204, 0.65); font-variant-numeric: tabular-nums; }
 @keyframes pulse { 0%, 100% { transform: scale(0.97); } 50% { transform: scale(1); } }
 
 /* Логотип-знак у кутку сцени */
@@ -106,8 +111,11 @@ body {
   position: absolute;
   right: 12px;
   bottom: 12px;
-  height: 30px;
-  opacity: 0.5;
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  opacity: 0.9;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   pointer-events: none;
 }
 
@@ -264,7 +272,7 @@ body {
   margin-bottom: 4px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: #c9a46a;
+  background: var(--gold-grad);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -302,7 +310,7 @@ body {
 }
 .tool:hover { background: rgba(201, 164, 106, 0.14); }
 .tool:active { transform: scale(0.96); }
-.tool[aria-pressed="true"] { --icon-accent: #ffffff; background: linear-gradient(160deg, #d2b07a, #a8834c); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.tool[aria-pressed="true"] { --icon-accent: #ffffff; background: var(--gold-grad); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
 .tool:disabled { opacity: 0.35; cursor: default; background: transparent; }
 .tool svg { width: 28px; height: 28px; }
 .tool-cap { font-size: 11px; font-weight: 600; line-height: 1; letter-spacing: 0.01em; }
@@ -372,7 +380,7 @@ body {
   font: inherit;
   margin-bottom: 6px;
 }
-.parts-group { display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0 2px; padding: 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; font-size: 14px; font-weight: 700; color: #3a352c; text-align: left; cursor: pointer; }
+.parts-group { display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0 2px; padding: 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #3a352c; text-align: left; cursor: pointer; }
 .parts-group.open { background: #f6efe4; border-color: #e3d3b8; }
 .parts-caret { flex: none; color: #b08a50; font-size: 18px; line-height: 1; transition: transform 0.15s; }
 .parts-group.open .parts-caret { transform: rotate(90deg); }
@@ -403,7 +411,7 @@ body {
 .ruler-label {
   position: absolute;
   transform: translate(-50%, -130%);
-  background: #d9480f;
+  background: var(--ink); border: 1px solid var(--gold);
   color: #fff;
   border-radius: 8px;
   padding: 3px 9px;
@@ -431,7 +439,7 @@ body {
 }
 .tile:hover { background: rgba(201, 164, 106, 0.12); border-color: rgba(201, 164, 106, 0.5); }
 .tile:active { transform: scale(0.96); }
-.tile[aria-pressed="true"] { --icon-accent: #ffffff; background: linear-gradient(160deg, #d2b07a, #a8834c); border-color: #a8834c; color: #fff; }
+.tile[aria-pressed="true"] { --icon-accent: #ffffff; background: var(--gold-grad); border-color: #a8834c; color: #fff; }
 .tile svg { width: 20px; height: 20px; flex: none; }
 .tile-cap { font-size: 10px; font-weight: 600; line-height: 1.1; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool svg { width: 24px !important; height: 24px !important; }
@@ -441,8 +449,8 @@ body {
 .kp-pages canvas { display: block; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); background: #fff; }
 .sheet:has(.kp) { max-width: 900px; }
 .kp-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.kp-tab { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600; color: #3a352c; cursor: pointer; }
-.kp-tab.on { background: #e0592a; border-color: #e0592a; color: #fff; }
+.kp-tab { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600; color: #3a352c; cursor: pointer; }
+.kp-tab.on { background: var(--gold-grad); border-color: var(--gold-2); color: #fff; }
 
 /* Матеріали проєкту: рядок «мініатюра + група + назва» */
 .mat-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
@@ -502,7 +510,7 @@ body.shot #stage { position: fixed; inset: 0; min-height: 0; }
 .kp-btn {
   flex: none; display: inline-flex; align-items: center; gap: 4px;
   height: 40px; padding: 0 12px; border-radius: 12px;
-  border: 1px solid #a8834c; background: linear-gradient(160deg, #d2b07a, #a8834c); color: #fff;
+  border: 1px solid #a8834c; background: var(--gold-grad); color: #fff;
   font: inherit; font-weight: 700; cursor: pointer;
 }
 .kp-btn[hidden] { display: none; }
@@ -536,7 +544,7 @@ body.shot .order-bar { display: none !important; }
 .order-btn {
   display: inline-flex; align-items: center; gap: 7px;
   height: 44px; padding: 0 18px 0 14px; border-radius: 22px;
-  border: 1px solid #a8834c; background: linear-gradient(160deg, #d2b07a, #a8834c); color: #fff;
+  border: 1px solid #a8834c; background: var(--gold-grad); color: #fff;
   font: inherit; font-weight: 700; font-size: 15px; cursor: pointer;
   box-shadow: 0 4px 14px rgba(120, 90, 40, 0.35);
 }
@@ -616,14 +624,14 @@ body.shot #stage { margin-bottom: 0; }
 .order-sheet p { margin: 0; color: var(--hint); }
 .order-msg { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 14px; }
 .order-go { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px;
-  background: linear-gradient(160deg, #d2b07a, #a8834c); border-color: #a8834c; color: #fff; font-size: 16px; }
+  background: var(--gold-grad); border-color: #a8834c; color: #fff; font-size: 16px; }
 .order-go svg { width: 22px; height: 22px; }
 
 a.btn { text-decoration: none; box-sizing: border-box; }
 .order-sheet .btn { flex: none; min-height: 48px; }
 
 /* Присадка (лише менеджеру) */
-.btn.btn-drill { background: #e0592a; border-color: #e0592a; color: #fff; font-weight: 700; flex: 1; }
+.btn.btn-drill { background: var(--gold-grad); border-color: var(--gold-2); color: #fff; font-weight: 700; flex: 1; }
 .drill { display: flex; flex-direction: column; gap: 8px; }
 .drill-head { color: var(--hint); font-size: 13px; }
 .drill-pic { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 6px; }
@@ -632,7 +640,7 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .drill-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .drill-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border);
   background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.drill-row.active { background: color-mix(in srgb, #e0592a 10%, transparent); }
+.drill-row.active { background: color-mix(in srgb, #c9a46a 18%, transparent); }
 .drill-row .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .drill-row .tag { flex: none; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--text) 8%, transparent); font-size: 12px; }
 .drill-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hint); font-size: 12px; }
@@ -643,7 +651,7 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .drill-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .drill-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .drill-seg button { border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; padding: 7px 11px; cursor: pointer; }
-.drill-seg button.on { background: #e0592a; color: #fff; }
+.drill-seg button.on { background: var(--gold-grad); color: #fff; }
 .drill-tool { min-width: 36px; height: 34px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .drill-pic.is-3d { padding: 0; height: min(58vh, 520px); overflow: hidden; background: linear-gradient(#fbfaf7, #ece8df); }
 .drill-3d { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -656,8 +664,8 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 /* Типи кріплення над кресленням присадки */
 .drill-cats { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 .drill-cats::-webkit-scrollbar { display: none; }
-.drill-cat { flex: none; border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: #3a352c; cursor: pointer; white-space: nowrap; }
-.drill-cat.on { background: #e0592a; border-color: #e0592a; color: #fff; }
+.drill-cat { flex: none; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: #3a352c; cursor: pointer; white-space: nowrap; }
+.drill-cat.on { background: var(--gold-grad); border-color: var(--gold-2); color: #fff; }
 
 /* Кілька матеріалів в одній групі: наступні рядки — щільніше, під першим */
 .mat-row.mat-more { padding-top: 2px; }
@@ -692,10 +700,10 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 }
 
 /* ---- Креслення онлайн ---- */
-.sv { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #3a3631; }
-.sv-bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: #2b2824; padding-top: max(10px, env(safe-area-inset-top)); }
-.sv-btn { flex: none; border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; background: #4a453e; color: #fff; }
-.sv-pdf { background: #e0592a; }
+.sv { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--ink); }
+.sv-bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: #0d0b09; border-bottom: 1px solid var(--gold-2); padding-top: max(10px, env(safe-area-inset-top)); }
+.sv-btn { flex: none; border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; background: var(--ink-2); color: var(--cream); border: 1px solid rgba(201,164,106,.4); }
+.sv-pdf { background: var(--gold-grad); }
 .sv-pick { flex: 1; min-width: 0; border: 0; border-radius: 10px; padding: 10px; font: inherit; font-size: 14px; font-weight: 600; background: #fff; color: #222; }
 .sv-status { color: #d9d2c5; font-size: 12px; padding: 6px 14px; }
 .sv-pages { flex: 1; overflow: auto; padding: 4px 10px 24px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
