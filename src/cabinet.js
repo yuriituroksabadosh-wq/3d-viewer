@@ -14,7 +14,7 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-cabinet-1';
-const DEFAULT = { v: 1, kind: 'chest', mount: 'legs', ...KINDS.chest.def, facade: 'kronospan', decor: 'k0110', cdecor: '', hardware: 'mid', drawers: 'dsp_ball', handles: 'handles', led: false, view: 'front' };
+const DEFAULT = { v: 1, kind: 'chest', mount: 'legs', ...KINDS.chest.def, facade: 'kronospan', decor: 'k0110', cdecor: '', hardware: 'mid', drawers: 'dsp_ball', handles: 'handles', top: 'over', led: false, view: 'front' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections) || !KINDS[S.kind]) { S = { ...DEFAULT }; S.sections = autofillC(S); }
@@ -22,6 +22,7 @@ if (!KP.facade[S.facade]) S.facade = 'kronospan';
 if (!KP.drawers[S.drawers]) S.drawers = 'dsp_ball';
 if (!KP.hardware[S.hardware]) S.hardware = 'mid';
 if (!P.handles[S.handles]) S.handles = 'handles';
+if (S.top !== 'in') S.top = 'over';
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
 
 const money = (n) => Math.round(n).toLocaleString('uk-UA').replace(/ /g, ' ');
@@ -126,9 +127,11 @@ function draw(svg, view) {
   }
   // Корпус
   const box = () => {
-    pan(0, base, T, lay.Hb); pan(W - T, base, T, lay.Hb);
+    const sh = lay.topOver ? lay.Hb - T : lay.Hb; // під накладною кришкою боковини нижчі
+    pan(0, base, T, sh); pan(W - T, base, T, sh);
     pan(T, base, Wi, T);
-    pan(T, H - T, Wi, T); // дах (у ванній — царги під умивальник)
+    if (lay.topOver) out.push(`<rect x="-4" y="${Y(H)}" width="${W + 8}" height="${T}" class="pan" style="fill:${fc}"/>`); // накладна кришка (ДСП корпусу)
+    else pan(T, H - T, Wi, T); // дах (у ванній — царги під умивальник)
   };
   if (view === 'inside') {
     rect(T, y0, Wi, lay.zone, 'back');
@@ -255,7 +258,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
   method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
 }).then((x) => x.json());
 const cfgOf = () => ({
-  kind: S.kind, mount: S.mount, W: S.W, H: S.H, D: S.D, sections: S.sections, facade: S.facade, hardware: S.hardware, drawers: S.drawers, handles: S.handles, led: S.led,
+  kind: S.kind, mount: S.mount, W: S.W, H: S.H, D: S.D, sections: S.sections, facade: S.facade, hardware: S.hardware, drawers: S.drawers, handles: S.handles, top: S.top, led: S.led,
 });
 const active = () => Q.until > Date.now();
 const shown = () => active() && Q.res;
@@ -475,6 +478,8 @@ function render() {
   });
   $('kind-hint').textContent = P.kinds[S.kind].hint;
   chips($('mount'), K.mounts.map((k) => [k, P.mounts[k].name]), () => S.mount, (k) => { S.mount = k; });
+  $('top').hidden = S.kind === 'bath';
+  chips($('top'), [['over', 'Кришка накладна'], ['in', 'Фасади на всю висоту']], () => S.top, (k) => { S.top = k; });
   for (const k of ['W', 'H', 'D']) { const el = $(k); el.min = K[k][0]; el.max = K[k][1]; if (document.activeElement !== el) el.value = S[k]; }
   $('dims-hint').textContent = `Ширина ${K.W[0]}–${K.W[1]}, висота ${K.H[0]}–${K.H[1]}${S.mount === 'legs' ? ' (разом з ніжками 100 мм)' : S.mount === 'plinth' ? ' (разом з цоколем 80 мм)' : ''}, глибина ${K.D[0]}–${K.D[1]} мм.`;
   $('led').checked = !!S.led;
@@ -579,7 +584,7 @@ function summaryLines() {
   const hasDoor = lay.sections.some((s) => s.type === 'door' || s.type === 'flap');
   const secT = (s) => (s.type === 'drawers' ? `${s.n} шухл.` : `${P.sections[s.type].name.toLowerCase()}${s.n ? `, ${s.n} пол.` : ''}`);
   return [
-    `${P.kinds[S.kind].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм`,
+    `${P.kinds[S.kind].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.kind === 'bath' ? '' : S.top === 'in' ? ', фасади на всю висоту' : ', кришка накладна'}`,
     `Секції: ${lay.sections.map((s) => `${s.i + 1} ${secT(s)} ${Math.round(s.w)}${S.sections[s.i].w > 0 ? '*' : ''}`).join(', ')}`,
     `Фасади: ${fr.length} шт, ${KP.facade[S.facade]?.name}, ${decor().name} · корпус: ${carcDecor().name}`,
     [P.handles[S.handles].name, hasDr ? `шухляди: ${KP.drawers[S.drawers]?.name}` : '', hasDoor ? `петлі: ${KP.hardware[S.hardware]?.name}` : '', S.led ? 'LED-підсвітка' : ''].filter(Boolean).join(' · '),

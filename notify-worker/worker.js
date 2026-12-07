@@ -560,7 +560,7 @@ function cabinetCfg(c) {
     kind, mount: K.mounts.includes(c.mount) ? c.mount : K.mounts[0],
     W: num(c.W, K.W, K.def.W), H: num(c.H, K.H, K.def.H), D: num(c.D, K.D, K.def.D),
     sections: (Array.isArray(c.sections) ? c.sections.slice(0, 6) : []).map((x) => ({ type: SEC_TYPES.includes(x && x.type) ? x.type : 'drawers', w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), n: Math.min(6, Math.max(0, Math.round(+(x && x.n) || 0))), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '' })),
-    facade: KP.facade[c.facade] ? c.facade : 'kronospan', hardware: KP.hardware[c.hardware] ? c.hardware : 'mid', drawers: KP.drawers[c.drawers] ? c.drawers : 'dsp_ball', handles: c.handles === 'push' ? 'push' : 'handles', led: !!c.led,
+    facade: KP.facade[c.facade] ? c.facade : 'kronospan', hardware: KP.hardware[c.hardware] ? c.hardware : 'mid', drawers: KP.drawers[c.drawers] ? c.drawers : 'dsp_ball', handles: c.handles === 'push' ? 'push' : 'handles', top: c.top === 'in' ? 'in' : 'over', led: !!c.led,
   };
 }
 const CPC = { ...CP, facade: KP.facade, cost: { viyar: KC.viyar, facades: KC.facades, drawers: KC.drawers, hinge: KC.hinge, handle: KC.handle, hangers: KC.hangers, ...CC } }; // фурнітура тумб — своя (cabinet-cost.json), інше — з кухні

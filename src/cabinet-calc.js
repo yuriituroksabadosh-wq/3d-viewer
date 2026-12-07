@@ -5,6 +5,7 @@ import { drawerPrice } from './drawer-price.js';
 
 const T = 18; // ДСП корпусу
 const RAIL = 100; // царги замість даху у ванній (під умивальник)
+const TOP_OVER = 20; // накладна кришка виступає над фасадами (18 фасад + 2)
 
 /** Межі розмірів і дозволені установки для кожного виду. Перша установка — типова. */
 export const KINDS = {
@@ -25,6 +26,8 @@ export function layoutC(c) {
   const base = baseOf(c);
   const { W, H, D } = c;
   const Hb = H - base; // висота корпусу
+  // Кришка: накладна (за замовчуванням) — лежить на боковинах на всю ширину, фасади під нею; у ванній — царги
+  const topOver = !bath && c.top !== 'in';
   const y0 = base + T; // верх дна
   const y1 = H - T; // низ даху (у ванній — низ царг)
   const ix0 = T;
@@ -59,13 +62,13 @@ export function layoutC(c) {
     return sec;
   });
   const parts = out.slice(0, -1).map((s) => s.x + s.w);
-  return { T, kind, bath, base, W, H, D, Hb, y0, y1, ix0, Wi, zone, sections: out, parts, over, clear };
+  return { T, kind, bath, base, W, H, D, Hb, topOver, y0, y1, ix0, Wi, zone, sections: out, parts, over, clear };
 }
 
 /** Фасади: накладні на корпус, зазор 3 мм. Шухляди — стопкою; двері — 1 (до 600) або 2, чи як задав клієнт; відкидний — один. */
 export function frontsC(c, lay = layoutC(c)) {
   const fr = [];
-  const a = lay.base, b = lay.H;
+  const a = lay.base, b = lay.topOver ? lay.H - T : lay.H; // під накладною кришкою
   for (const s of lay.sections) {
     let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
     if (s.i === 0) x0 = 0;
@@ -120,9 +123,9 @@ export function estimateC(cfg, P, over = {}) {
   const cp = (a, b, n = 1) => { q.a += n * A(a, b); q.p += n * L(a, b); };
   const { D, W } = c;
   // Корпус: боковини на всю висоту корпусу, дно, дах (у ванній — дві царги), перегородки, задня ХДФ
-  cp(lay.Hb, D, 2);
+  cp(lay.topOver ? lay.Hb - T : lay.Hb, D, 2);
   cp(lay.Wi, D);
-  if (lay.bath) cp(lay.Wi, RAIL, 2); else cp(lay.Wi, D);
+  if (lay.bath) cp(lay.Wi, RAIL, 2); else if (lay.topOver) cp(W, D + TOP_OVER); else cp(lay.Wi, D);
   cp(lay.zone, D - 20, lay.parts.length);
   q.holes += V.holesBox + lay.parts.length * 8;
   q.hdf += A(W, lay.Hb); q.hdfP += L(W, lay.Hb);
