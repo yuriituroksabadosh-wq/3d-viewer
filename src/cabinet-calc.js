@@ -180,7 +180,7 @@ export function estimateC(cfg, P, over = {}) {
   };
   const dLo = fronts.length ? facadeCost(0) : 0, dHi = fronts.length ? facadeCost(1) : 0;
   add(`Фасади: ${P.facade?.[c.facade]?.name || ''}`, (dLo + dHi) / 2);
-  const FUR = 'Фурнітура: напрямні, петлі, ручки, кріплення';
+  const FUR = 'Фурнітура: напрямні, петлі, кріплення';
   add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.base, hk);
   add(FUR, s.drawers + s.hinges + s.flaps + s.handles, hk);
   if (c.led) add('Підсвітка', C.ledM * (W / 1000) + C.ledKit);

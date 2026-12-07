@@ -178,7 +178,7 @@ export function estimate(cfg, P, over = {}) {
   const wt = C.worktop[c.worktop];
   add('Стільниця', (wt || 0) * (lowerLen / 1000));
   if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3), hk);
-  else add('Накладні ручки', C.handle * fronts, hk);
+  else add(FUR, C.handle * fronts, hk); // ручки — у фурнітурі, окремим рядком не показуємо
   // Опції одним рядком, назва перелічує вибране: «Підсвітка, сушка, лоток, карниз»
   // Планка до стелі / карниз — як обрамлення шафи: 18 — смуга ДСП торцем наперед (RETURN у глибину);
   // карниз h — та сама смуга RETURN + лицьова планка завширшки h. ДСП, крайка й порізка — по Віяру
