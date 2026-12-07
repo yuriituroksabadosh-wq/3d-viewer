@@ -14,7 +14,7 @@ const inTg = !!tg?.initData;
 if (tg) { try { tg.ready(); tg.expand(); } catch { /* поза Telegram */ } }
 
 const KEY = 'm3-wardrobe-1';
-const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
+const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, antShelf: false, carcass: 'kronospan', cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
@@ -22,6 +22,7 @@ if (!P.profile[S.profile]) S.profile = DEFAULT.profile; // старі ключі
 if (!P.closer[S.closer]) S.closer = 'none';
 if (!P.pcolor[S.pcolor]) S.pcolor = 'silver';
 if (!P.drawerKit[S.drawerKit]) S.drawerKit = DEFAULT.drawerKit;
+if (!P.carcass[S.carcass]) S.carcass = DEFAULT.carcass;
 if (typeof S.antresol !== 'number') S.antresol = S.antresol ? 450 : 0;
 for (const k of ['sidesF', 'frame', 'frameW', 'antSecs', 'cdecor']) if (S[k] === undefined) S[k] = DEFAULT[k];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* без сховища */ } };
@@ -57,8 +58,11 @@ function chips(el, items, get, set) {
 const decorList = () => (S.type === 'kupe' ? KP.decors.kronospan : KP.decors[S.facade] || KP.decors.kronospan);
 const decor = () => decorList().find((d) => d.k === S.decor) || decorList()[0];
 // Корпус (всередині) — окремий колір ДСП, зазвичай простіший за фасади
-const carcList = [...KP.decors.carcass, ...KP.decors.kronospan].filter((d, i, a) => a.findIndex((x) => x.k === d.k) === i);
-const carcDecor = () => carcList.find((d) => d.k === S.cdecor) || carcList[0];
+const carcKronospan = [...KP.decors.carcass, ...KP.decors.kronospan].filter((d, i, a) => a.findIndex((x) => x.k === d.k) === i);
+// Матеріал корпусу: Kronospan / Egger / як фасади (розпашна) — від нього список кольорів
+const carcMode = () => (S.carcass === 'facade' && S.type === 'kupe' ? 'kronospan' : S.carcass);
+const carcList = () => (carcMode() === 'egger' ? KP.decors.egger : carcMode() === 'facade' ? decorList() : carcKronospan);
+const carcDecor = () => (carcMode() === 'facade' ? decor() : carcList().find((d) => d.k === S.cdecor) || carcList()[0]);
 const dark = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) < 110; };
 const TEX = {};
 function tex(d) {
@@ -159,6 +163,7 @@ function draw(svg, view) {
     boxes();
     for (const x of lay.parts) pan(x, y0, T, y1 - y0);
     for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T);
+    for (const a of lay.antSections) if (a.shelf) pan(a.x, a.shelf, a.w, T);
     for (const s of lay.sections) {
       for (const y of s.shelves) pan(s.x, y, s.w, T);
       for (const y of s.rods) {
@@ -207,8 +212,8 @@ function draw(svg, view) {
     for (const d of swingDoors(c, lay)) {
       rect(d.x, d.y, d.w, d.h, 'door', ` style="fill:${fd}"`);
       const hx = d.right ? d.x + 50 : d.x + d.w - 62;
-      const hy = d.top ? d.y + 110 : d.h > 1200 ? d.y + Math.min(1100, d.h / 2) : d.y + d.h - 200;
-      rect(hx, hy - 70, 12, 140, 'hdl');
+      // Ручка-релінг SA.1000 (1000 мм), центр на 1100 від підлоги; антресоль — push-to-open, без ручок
+      if (!d.top) { const len = Math.min(1000, d.h - 200), cy = Math.min(1100, d.y + d.h - 100 - len / 2); rect(hx, cy - len / 2, 12, len, 'hdl'); }
       size(d.x, d.y, d.w, d.h);
     }
   }
@@ -294,7 +299,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
   method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
 }).then((x) => x.json());
 const cfgOf = () => ({
-  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
+  type: S.type, mount: S.mount, W: S.W, H: S.H, D: S.D, antresol: S.antresol, antSecs: S.antSecs, antShelf: !!S.antShelf, carcass: carcMode(), sidesF: S.sidesF, frame: S.frame, frameW: S.frameW, led: S.led, sections: S.sections,
   profile: S.profile, pcolor: S.pcolor, closer: S.closer, doorsN: S.doorsN || 0, fills: S.fills.slice(0, kupeDoors(S).n), facade: S.facade, hardware: S.hardware, drawerKit: S.drawerKit,
 });
 const active = () => Q.until > Date.now();
@@ -515,7 +520,10 @@ function render() {
   chips($('antresol'), [[0, 'Без'], [350, '350 мм'], [450, '450 мм'], [600, '600 мм']], () => S.antresol, (k) => { S.antresol = +k; });
   $('ant-box').hidden = !S.antresol;
   if (document.activeElement !== $('antH')) $('antH').value = S.antresol || 450;
+  $('antSecs-cap').textContent = S.type === 'kupe' ? 'Секцій в антресолі' : 'Фасадів в антресолі';
+  $('ant-push').hidden = S.type === 'kupe';
   chips($('antSecs'), [[0, 'Як унизу'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], () => S.antSecs, (k) => { S.antSecs = +k; });
+  $('antShelf').checked = !!S.antShelf;
   chips($('frame'), [['none', 'Без'], ['f18', '18 мм по периметру'], ['f70', 'Планка від 70 мм']], () => S.frame, (k) => { S.frame = k; });
   $('frameW-wrap').hidden = S.frame !== 'f70';
   if (document.activeElement !== $('frameW')) $('frameW').value = S.frameW;
@@ -566,8 +574,10 @@ function render() {
   }
   if (!decorList().some((d) => d.k === S.decor)) S.decor = decorList()[0].k;
   $('decor-cap').textContent = kupe ? 'Колір ДСП на дверях і обрамлення' : 'Колір фасадів';
-  if (!S.cdecor) S.cdecor = carcList[0].k;
-  swatches($('cdecor'), carcList, () => carcDecor().k, (k) => { S.cdecor = k; });
+  chips($('carcass'), Object.entries(P.carcass).filter(([k]) => k !== 'facade' || !kupe).map(([k, v]) => [k, v.name, chipSub('carcass', k)]), () => carcMode(), (k) => { S.carcass = k; S.cdecor = ''; });
+  $('cdecor').hidden = carcMode() === 'facade';
+  if (carcMode() !== 'facade' && !carcList().some((d) => d.k === S.cdecor)) S.cdecor = carcList()[0].k;
+  swatches($('cdecor'), carcList(), () => carcDecor().k, (k) => { S.cdecor = k; });
   $('cdecor-name').textContent = `· ${carcDecor().name}`;
   swatches($('decor'), decorList(), () => S.decor, (k) => { S.decor = k; });
   $('decor-name').textContent = `· ${decor().name}`;
@@ -582,6 +592,7 @@ $('antH').onchange = () => { S.antresol = clamp($('antH').value, 300, 800, 450);
 $('sidesF').onchange = () => { S.sidesF = $('sidesF').checked; render(); };
 $('frameW').onchange = () => { S.frameW = clamp($('frameW').value, 70, 300, 70); render(); };
 $('led').onchange = () => { S.led = $('led').checked; render(); };
+$('antShelf').onchange = () => { S.antShelf = $('antShelf').checked; render(); };
 $('prof-all').onclick = () => { profAll = !profAll; render(); };
 $('auto').onclick = () => {
   if (S.sections.length && !confirm('Замінити секції автоматичним набором під ширину?')) return;
@@ -655,13 +666,13 @@ function summaryLines() {
   const lay = layoutW(S);
   const kupe = S.type === 'kupe';
   return [
-    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм${S.antSecs ? ` (${S.antSecs} секц.)` : ''}` : ''}`,
+    `${P.types[S.type].name}, ${P.mounts[S.mount].name.toLowerCase()}: ${S.W}×${S.H}×${S.D} мм${S.antresol ? `, антресоль ${S.antresol} мм${S.antSecs ? ` (${S.antSecs} ${S.type === 'kupe' ? 'секц.' : 'фас.'})` : ''}${S.antShelf ? ', з полицею' : ''}` : ''}`,
     [S.frame === 'f18' ? 'обрамлення 18 мм зліва, справа, зверху' : S.frame === 'f70' ? `обрамлення планкою ${S.frameW} мм зліва, справа, зверху` : '', S.sidesF ? 'фасадні боковини' : ''].filter(Boolean).join(', ').replace(/^./, (ch) => ch.toUpperCase()),
     `Секції: ${lay.sections.map((s) => `${s.i + 1} ${P.sections[s.type]?.name.toLowerCase()} ${Math.round(s.w)}${S.sections[s.i].w > 0 ? '*' : ''}`).join(', ')}`,
     kupe
       ? `Двері-купе: ${kupeDoors(S).n} шт, профіль ${P.profile[S.profile]?.name} ${P.pcolor[S.pcolor]?.name.toLowerCase()}, ${P.closer[S.closer]?.name.toLowerCase()} · ${S.fills.slice(0, kupeDoors(S).n).map((f, i) => `${i + 1} ${P.fill[f]?.name.toLowerCase()}`).join(', ')}`
       : `Двері: ${swingDoors(S).length} шт, ${P.facade[S.facade]?.name} · петлі ${P.hardware[S.hardware]?.name}`,
-    `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}${S.sections.some((s) => s.type === 'drawers') ? ` · ящики: ${P.drawerKit[S.drawerKit]?.name}` : ''}`,
+    `${kupe ? 'ДСП дверей' : 'Фасади'}: ${decor().name} · корпус: ${P.carcass[carcMode()]?.name}, ${carcDecor().name}${S.led ? ' · LED-підсвітка' : ''}${S.sections.some((s) => s.type === 'drawers') ? ` · ящики: ${P.drawerKit[S.drawerKit]?.name}` : ''}`,
     S.sections.some((s) => s.w > 0) ? '* — ширина задана вручну' : '',
   ].filter(Boolean);
 }

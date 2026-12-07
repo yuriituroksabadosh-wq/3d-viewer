@@ -533,7 +533,7 @@ function wardrobeCfg(c) {
   const cfg = {
     type: c.type === 'swing' ? 'swing' : 'kupe', mount: c.mount === 'niche' ? 'niche' : 'free',
     W: num(c.W, 800, 4800, 2400), H: num(c.H, 1800, 3000, 2600), D: num(c.D, 350, 800, 600),
-    antresol: c.antresol === true ? 450 : Math.min(800, Math.max(0, Math.round(+c.antresol || 0))), antSecs: Math.min(6, Math.max(0, Math.round(+c.antSecs || 0))), sidesF: !!c.sidesF,
+    antresol: c.antresol === true ? 450 : Math.min(800, Math.max(0, Math.round(+c.antresol || 0))), antSecs: Math.min(6, Math.max(0, Math.round(+c.antSecs || 0))), antShelf: !!c.antShelf, carcass: ['egger', 'facade'].includes(c.carcass) ? c.carcass : 'kronospan', sidesF: !!c.sidesF,
     frame: ['f18', 'f70'].includes(c.frame) ? c.frame : 'none', frameW: Math.min(300, Math.max(70, Math.round(+c.frameW || 70))), led: !!c.led, profile: s(c.profile), closer: ['one', 'both'].includes(c.closer) ? c.closer : 'none', pcolor: ['black', 'white'].includes(c.pcolor) ? c.pcolor : 'silver', doorsN: Math.min(6, Math.max(0, Math.round(+c.doorsN || 0))), facade: s(c.facade), hardware: s(c.hardware), drawerKit: s(c.drawerKit),
     sections: (Array.isArray(c.sections) ? c.sections.slice(0, 8) : []).map((x) => ({ type: s(x && x.type), w: Math.min(1500, Math.max(0, +(x && x.w) || 0)), dr: ['L', 'R', '2'].includes(x && x.dr) ? x.dr : '' })),
     fills: (Array.isArray(c.fills) ? c.fills.slice(0, 6) : []).map((x) => s(x)),
@@ -547,6 +547,7 @@ function wardrobeQuote(cfg) {
   const chips = {};
   const lists = cfg.type === 'kupe' ? [['profile', WP.profile], ['pcolor', WP.pcolor], ['closer', WP.closer]] : [['facade', WP.facade], ['hardware', WP.hardware]];
   if (cfg.sections.some((x) => x.type === 'drawers')) lists.push(['drawerKit', WP.drawerKit]);
+  lists.push(['carcass', WP.carcass]);
   for (const [key, list] of lists) chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
   return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
 }

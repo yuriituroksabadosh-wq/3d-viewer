@@ -57,5 +57,10 @@
     "dsp_hidden": { "name": "ДСП-ящик, приховані напрямні" },
     "metabox": { "name": "Метабокс Muller / GTV" },
     "blum": { "name": "Blum Tandembox / Merivobox" }
+  },
+  "carcass": {
+    "kronospan": { "name": "ДСП Kronospan" },
+    "egger": { "name": "ДСП Egger" },
+    "facade": { "name": "Як фасади" }
   }
 }

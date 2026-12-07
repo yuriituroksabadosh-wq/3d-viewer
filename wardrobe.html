@@ -50,8 +50,10 @@
           <div class="k-walls k-dims">
             <label>Висота антресолі, мм<input id="antH" type="number" inputmode="numeric" min="300" max="800" step="10" /></label>
           </div>
-          <p class="k-hint">Секцій в антресолі</p>
-          <div id="antSecs" class="k-chips" role="radiogroup" aria-label="Секцій в антресолі"></div>
+          <p class="k-hint" id="antSecs-cap">Секцій в антресолі</p>
+          <div id="antSecs" class="k-chips" role="radiogroup" aria-label="Секцій або фасадів в антресолі"></div>
+          <label class="k-check"><input type="checkbox" id="antShelf" /> Полиця всередині антресолі</label>
+          <p class="k-hint" id="ant-push">Фасади антресолі — без ручок, відкриваються натиском (push-to-open).</p>
         </div>
         <h3>Обрамлення — зліва, справа і зверху</h3>
         <div id="frame" class="k-chips" role="radiogroup" aria-label="Обрамлення"></div>
@@ -93,7 +95,8 @@
         </div>
         <h3><span id="decor-cap">Колір</span> <span id="decor-name" class="k-dname"></span></h3>
         <div id="decor" class="k-swatches" role="radiogroup" aria-label="Колір"></div>
-        <h3>Колір корпусу (всередині) <span id="cdecor-name" class="k-dname"></span></h3>
+        <h3>Корпус (всередині) <span id="cdecor-name" class="k-dname"></span></h3>
+        <div id="carcass" class="k-chips k-chips-price" role="radiogroup" aria-label="Матеріал корпусу"></div>
         <div id="cdecor" class="k-swatches" role="radiogroup" aria-label="Колір корпусу"></div>
         <p id="decor-note" class="k-hint" hidden>Фарбуємо в будь-який колір RAL / NCS — напишіть код у коментарі до заявки.</p>
       </section>

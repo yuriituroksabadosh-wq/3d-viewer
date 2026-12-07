@@ -70,7 +70,10 @@ export function layoutW(c) {
   // Антресоль: свої секції (antSecs) або як унизу (0)
   const an = Math.min(6, Math.max(0, Math.round(+c.antSecs || 0)));
   let antSections = out.map((s) => ({ i: s.i, x: s.x, w: s.w, dr: s.dr, open: s.open }));
-  if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw })); }
+  // Свої: n секцій, у розпашній — по одному фасаду на секцію (тобто n фасадів)
+  if (an) { const aw = (Wi - (an - 1) * T) / an; antSections = Array.from({ length: an }, (_, i) => ({ i, x: ix0 + i * (aw + T), w: aw, one: true })); }
+  // Полиця в антресолі — посередині висоти кожної секції (якщо влазить)
+  if (antH && c.antShelf && antH - 2 * T >= 280) for (const s of antSections) s.shelf = Math.round(mainTop + antH / 2 - T / 2);
   const aparts = antH ? antSections.slice(0, -1).map((s) => s.x + s.w) : [];
   // Купе: двері лише над секціями між крайніми відкритими (відкриті з краю — без дверей, двері до перегородки)
   let a = 0, b = out.length - 1;
@@ -108,7 +111,7 @@ export function swingDoors(c, lay = layoutW(c)) {
   const row = (secs, a, b) => {
     for (const s of secs) {
       if (s.open) continue; // відкрита секція — без фасаду
-      const k = s.dr === '2' ? 2 : s.dr === 'L' || s.dr === 'R' ? 1 : s.w > 600 ? 2 : 1;
+      const k = s.one ? 1 : s.dr === '2' ? 2 : s.dr === 'L' || s.dr === 'R' ? 1 : s.w > 600 ? 2 : 1;
       let x0 = s.x - T / 2, x1 = s.x + s.w + T / 2;
       if (s.i === 0) x0 = lay.bx0;
       if (s.i === secs.length - 1) x1 = lay.bx0 + lay.BW;
@@ -170,6 +173,7 @@ export function estimateW(cfg, P, over = {}) {
     if (lay.back) { q.hdf += A(lay.BW, lay.antH); q.hdfP += L(lay.BW, lay.antH); }
     q.holes += 16 + lay.aparts.length * 4;
     s.misc += C.fixings * (2 + lay.aparts.length);
+    for (const as of lay.antSections) if (as.shelf) { cp(as.w - 2, lay.Dsh - 20); q.holes += V.holesShelf; s.misc += C.fixings * 0.5; }
   }
   for (const sec of lay.sections) {
     cp(sec.w - 2, lay.Dsh - 20, sec.shelves.length);
@@ -200,8 +204,16 @@ export function estimateW(cfg, P, over = {}) {
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
   const panelCost = (t) => t.a * dspM2 + t.p * (V.edgeTape * V.tapeK + V.cutK * V.cutM + V.edgingM);
-  const carcMat = q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
-  const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
+  // Матеріал корпусу: ДСП Kronospan (як у Віяра), ДСП Egger або «як фасади» (лише розпашна) — плита за м² + крайка з порізкою
+  const avg = (x) => (x[0] + x[1]) / 2;
+  const matOf = (key) => {
+    const m = C.facades?.[key];
+    if (!m) return null;
+    return m.m2 ? { m2: avg(m.m2), edge: 0 } : { m2: (avg(m.sheet) / m.area) * V.slabK, edge: m.tape * V.tapeK + m.edging + V.cutK * m.cut };
+  };
+  const cm = c.carcass === 'egger' ? matOf('egger') : c.carcass === 'facade' && !lay.kupe ? matOf(c.facade) : null;
+  const carcMat = cm ? q.a * cm.m2 + q.p * cm.edge + q.hdf * hdfM2 : q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
+  const carcSrv = (cm ? 0 : q.p * V.cutK * V.cutM + q.p * V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const k = C.markup;
   const lines = [];
   const add = (name, cost, kk = k) => {
@@ -250,7 +262,8 @@ export function estimateW(cfg, P, over = {}) {
       const kh = hingesFor(d.h);
       q.fHoles += kh;
       s.hinges += kh * (C.hinge[c.hardware] ?? C.hinge.mid);
-      s.handles += C.handle;
+      // Унизу — довга ручка-релінг; антресоль — без ручок, push-to-open
+      s.handles += d.top ? (C.push ?? 250) : (C.handleRail ?? C.handle);
     }
     if (lay.sf) { q.fa += 2 * A(lay.topY, D); q.fp += 2 * L(lay.topY, D); } // фасадні боковини — у матеріалі фасадів
     dLo = facadeCost(0); dHi = facadeCost(1);

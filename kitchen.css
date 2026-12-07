@@ -212,5 +212,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .w-page .k-scheme-card.typing .k-view, .w-page .k-scheme-card.typing .k-min { display: none; }
 .w-page .k-scheme-card.typing.min .k-scheme { display: block; }
 .k-done { display: none; }
-.w-page .k-chips[hidden] { display: none; }
+.w-page .k-chips[hidden], .w-page .k-swatches[hidden] { display: none; }
 .w-page .k-scheme-card.typing .k-done { display: block; margin: 6px 0 0 auto; padding: 7px 18px; border: 0; border-radius: 10px; background: var(--gold); color: #fff; font-family: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
