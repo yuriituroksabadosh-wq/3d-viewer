@@ -25,18 +25,25 @@ if (!w.ok) { console.error('Telegram: ' + w.description); process.exit(1); }
 
 console.log('2/3 Додаю команду в меню бота…');
 const chatId = JSON.parse(fs.readFileSync(path.join('keys', 'telegram.json'), 'utf8')).chatId;
+// Команди клієнта (кнопка «Меню» ліворуч від поля вводу): на кожну бот присилає inline-кнопку з ціною
+const CLIENT_COMMANDS = [
+  { command: 'kitchen', description: '🧮 Прорахунок кухні' },
+  { command: 'wardrobe', description: '🚪 Конструктор шафи' },
+  { command: 'start', description: 'Головне меню' },
+];
 await tg('setMyCommands', {
-  commands: [{ command: 'stat', description: 'Статистика: /stat або /stat 46' }],
+  commands: [...CLIENT_COMMANDS, { command: 'stat', description: 'Статистика: /stat або /stat 46' }],
   scope: { type: 'chat', chat_id: chatId },
 });
 
-// Що клієнт бачить ще ДО «Запустити» і кнопка «Прорахунок» у меню (ліворуч від поля вводу) — у всіх чатах
-console.log('3/3 Опис бота і кнопка «Прорахунок» у меню…');
-const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.html';
+// Що клієнт бачить ще ДО «Запустити» і кнопка «Меню» (ліворуч від поля вводу) — у всіх чатах.
+// Не web_app: така кнопка одна й відкривала б лише кухню; список команд веде і на кухню, і на шафу.
+console.log('3/3 Опис бота і кнопка «Меню»…');
 const checks = [
-  await tg('setMyDescription', { description: 'М3 Меблі — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nНатисніть «Запустити» ↓' }),
-  await tg('setMyShortDescription', { short_description: 'М3 Меблі: прорахунок кухні за хвилину і зв\'язок з менеджером.' }),
-  await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Прорахунок', web_app: { url: KITCHEN_URL } } }),
+  await tg('setMyCommands', { commands: CLIENT_COMMANDS }),
+  await tg('setMyDescription', { description: 'М3 Меблі — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n🚪 Зберіть шафу-купе чи розпашну — теж з ціною.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nНатисніть «Запустити» ↓' }),
+  await tg('setMyShortDescription', { short_description: 'М3 Меблі: прорахунок кухні й шафи за хвилину і зв\'язок з менеджером.' }),
+  await tg('setChatMenuButton', { menu_button: { type: 'commands' } }),
 ];
 for (const c of checks) if (!c.ok) console.error('Telegram: ' + c.description);
 
