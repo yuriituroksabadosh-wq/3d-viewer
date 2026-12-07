@@ -53,6 +53,8 @@ export function layoutW(c) {
     clear = Wi - (n - 1) * T - joints.size * T;
     const autoW = autoN ? (clear - fixedSum) / autoN : 0;
     ws = secs.map((s) => (s.w > 0 ? s.w : autoW));
+    // усі ширини задані вручну — остання секція забирає решту (щоб не лишалось порожнього місця)
+    if (!autoN && n > 1) ws[n - 1] = clear - ws.slice(0, -1).reduce((p, w) => p + w, 0);
     // Скільки модулів треба (жадібно), потім стики ставимо на перегородки, найближчі до рівного поділу
     let nj = new Set(), run = 0;
     ws.forEach((w, i) => { if (i > 0 && run + T + w > MOD_IN) { nj.add(i - 1); run = w; } else run += (i > 0 ? T : 0) + w; });
@@ -75,7 +77,7 @@ export function layoutW(c) {
     if ([...nj].join() === [...joints].join()) break;
     joints = nj;
   }
-  const over = Math.round(ws.reduce((a, w) => a + w, 0) - clear);
+  const over = ws[n - 1] < 0 ? Math.round(-ws[n - 1]) : Math.round(ws.reduce((a, w) => a + w, 0) - clear);
   const tooLong = ws.some((w) => w > MOD_IN); // секція ширша за модуль 1500 — треба ще секцію
   let x = ix0;
   const out = secs.map((s, i) => {

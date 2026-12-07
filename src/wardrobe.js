@@ -282,7 +282,7 @@ function rows() {
     const edge = lay.sides ? lay.T : 0;
     const add = (i === 0 ? edge : ls.jl ? lay.T : lay.T / 2) + (i === S.sections.length - 1 ? edge : ls.jr ? lay.T : lay.T / 2);
     w.placeholder = `${Math.round((ls.w || 0) + add)}`;
-    w.value = s.w > 0 ? Math.round(s.w + add) : '';
+    w.value = s.w > 0 ? Math.round((ls.w ?? s.w) + add) : ''; // фактична (остання може забрати решту)
     w.title = 'Ширина секції з боковинами, мм (порожньо — авто)';
     w.setAttribute('aria-label', `Секція ${i + 1}: ширина з боковинами, мм (порожньо — авто)`);
     w.onchange = () => { const v = Math.round(+w.value || 0); s.w = v >= 250 ? Math.min(1500, v) - add : 0; render(); };
