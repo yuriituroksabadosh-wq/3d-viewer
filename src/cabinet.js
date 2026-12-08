@@ -268,8 +268,8 @@ const takeStatus = (st) => { if (st && 'left' in st) { Q.st = st; Q.until = st.a
 const restText = () => { const m = Math.max(1, Math.round((Q.until - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} год ${m % 60} хв` : `${m} хв`; };
 let qTimer = 0;
 
-async function quote(start = false) {
-  if (start) {
+async function quote(start = false, asked = false) {
+  if (start && !asked) {
     const st = Q.st;
     const t = st.left > 0
       ? `Це безкоштовний прорахунок тумби ${st.free - st.left + 1} з ${st.free}. Ціна буде відкрита 2 години — можна міняти тумбу й дивитися, як змінюється ціна. Далі кожен прорахунок — ${st.price} грн. Рахуємо?`
@@ -335,10 +335,10 @@ function gate() {
   if (!inTg) { label = 'Ціна — в Telegram-боті'; capT = 'Ціну показуємо в боті М3'; act = () => window.open(BOT_URL, '_blank'); }
   else if (!st) { label = Q.err ? 'Ще раз' : 'Зачекайте…'; capT = Q.err ? 'Немає зв\'язку' : 'Орієнтовно'; act = Q.err ? loadStatus : null; }
   else if (!st.phone && Q.phoneAsked) { label = 'Перевірити номер'; capT = 'Номер надіслано — перевіряємо'; act = loadStatus; }
-  else if (!st.phone) { label = '📱 Підтвердити номер'; capT = 'Щоб побачити ціну'; act = askPhone; }
-  else if (active()) { label = Q.res ? '' : 'Прорахувати'; act = () => quote(); }
-  else if (st.left > 0) { label = 'Прорахувати'; capT = `Безкоштовно · ${st.left} з ${st.free}`; act = () => quote(true); }
-  else if (st.credits > 0) { label = 'Прорахувати'; capT = 'Оплачено'; act = () => quote(true); }
+  else if (!st.phone) { label = '💰 Дізнатися ціну'; capT = 'Безкоштовно — підтвердіть номер'; act = askPhone; }
+  else if (active()) { label = Q.res ? '' : '💰 Дізнатися ціну'; act = () => quote(); }
+  else if (st.left > 0) { label = '💰 Дізнатися ціну'; capT = `Безкоштовно · ${st.left} з ${st.free}`; act = () => quote(true); }
+  else if (st.credits > 0) { label = '💰 Дізнатися ціну'; capT = 'Оплачено'; act = () => quote(true); }
   else if (st.pending) { label = 'Перевірити оплату'; capT = 'Чекаємо підтвердження'; act = loadStatus; }
   else { label = `Ціна · ${st.price} грн`; capT = 'Безкоштовні використано'; act = pay; }
   if (Q.busy && label) { label = 'Зачекайте…'; act = null; }
@@ -349,14 +349,16 @@ function gate() {
   b.textContent = label;
   b.disabled = !act;
   b.onclick = act;
+  // Поки ціни не видно, а дізнатися можна — головна кнопка «Дізнатися ціну», «Надіслати заявку» — другорядна
+  $('send').closest('.k-bar').classList.toggle('ask', inTg && !on && !!act && !!st && (!st.phone || active() || st.left > 0 || st.credits > 0));
   cap.textContent = on ? `Орієнтовно · ще ${restText()}` : capT;
   const free = st ? st.free : 2, cost = st ? st.price : 200;
-  const ERR = { calc: 'Не вдалося порахувати цю тумбу — напишіть менеджеру @turok_yura.', net: 'Немає зв\x27язку з сервером — спробуйте ще раз.', empty: 'Додайте хоча б одну секцію.', locked: 'Час прорахунку минув — натисніть «Прорахувати».', big: 'Забагато даних — приберіть кілька секцій.', tg: 'Відкрийте конструктор кнопкою в боті.' };
+  const ERR = { calc: 'Не вдалося порахувати цю тумбу — напишіть менеджеру @turok_yura.', net: 'Немає зв\x27язку з сервером — спробуйте ще раз.', empty: 'Додайте хоча б одну секцію.', locked: 'Час прорахунку минув — натисніть «Дізнатися ціну».', big: 'Забагато даних — приберіть кілька секцій.', tg: 'Відкрийте конструктор кнопкою в боті.' };
   const errT = inTg && st && Q.err && !/^(pay|phone|contact)$/.test(Q.err) && !shown() ? `⚠️ ${ERR[Q.err] || `Помилка: ${Q.err}`} ` : '';
   lim.textContent = errT + (!inTg
     ? `Ціну рахуємо в Telegram-боті М3: підтвердіть номер, і перші 2 прорахунки тумб — безкоштовно.`
     : st && st.phone && !st.left && !active() && st.credits > 0
-      ? 'Оплату підтверджено ✅ Натисніть «Прорахувати» — ціна відкриється на 2 години.'
+      ? 'Оплату підтверджено ✅ Натисніть «Дізнатися ціну» — ціна відкриється на 2 години.'
     : st && st.phone && !st.left && !active() && st.pending
       ? 'Реквізити надіслано в чат з ботом. Щойно менеджер підтвердить оплату — ціна відкриється тут.'
     : st && st.phone && !st.left && !active()
@@ -566,7 +568,16 @@ if (inTg) {
   if (u) form.name.value = [u.first_name, u.last_name].filter(Boolean).join(' ');
   $('phone-wrap').firstChild.textContent = 'Телефон (необов\'язково — менеджер напише в Telegram)';
 }
-$('send').onclick = () => {
+$('send').onclick = async () => {
+  // Люди тиснуть «Надіслати заявку», щоб спитати ціну, — спершу пропонуємо подивитися її самим (безкоштовно)
+  const st = Q.st;
+  if (inTg && st && !shown() && !Q.busy) {
+    if (!st.phone) { if (await ask('Ціну тумби можна побачити одразу тут — безкоштовно. Для цього підтвердіть номер телефону. Показати ціну?')) { askPhone(); return; } }
+    else if (active()) { quote(); return; }
+    else if (st.left > 0 || st.credits > 0) {
+      if (await ask(`Ціну цієї тумби можна побачити одразу — ${st.left > 0 ? `безкоштовно (${st.free - st.left + 1} з ${st.free})` : 'прорахунок уже оплачено'}. Ціна буде відкрита 2 години, можна міняти тумбу. Показати ціну зараз?`)) { quote(true, true); return; }
+    }
+  }
   $('sheet-sum').textContent = shown() ? `Орієнтовно ${thousands(Q.res)}` : 'Менеджер порахує ціну й зв\'яжеться з вами.';
   if (/\d/.test(Q.st?.phone || '') && !form.phone.value) form.phone.value = Q.st.phone;
   msg.textContent = '';

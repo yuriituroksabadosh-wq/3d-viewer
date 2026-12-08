@@ -228,9 +228,9 @@ body.w-page.kb .k-bar { display: none; }
 body.w-page.kb .k-main { padding-bottom: 50vh; }
 .w-page label:focus-within { color: var(--gold); font-weight: 700; }
 .w-page input[type="number"]:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); background: #fffaf2; }
-/* Шафа: поки ціни не видно — головна кнопка «Дізнатися ціну» (золота, пульсує), «Надіслати заявку» — другорядна */
-.w-page .k-bar.ask .k-gate { background: var(--gold); padding: 11px 18px; font-size: 15px; animation: kpulse 1.8s ease-in-out infinite; }
-.w-page .k-bar.ask #send { background: var(--gold-soft); color: var(--ink); font-weight: 700; }
-.w-page .k-bar.ask .k-price span { color: var(--ok); font-weight: 700; }
+/* Шафа, кухня, тумби: поки ціни не видно — головна кнопка «Дізнатися ціну» (золота, пульсує), «Надіслати заявку» — другорядна */
+.k-bar.ask .k-gate { background: var(--gold); padding: 11px 18px; font-size: 15px; animation: kpulse 1.8s ease-in-out infinite; }
+.k-bar.ask #send { background: var(--gold-soft); color: var(--ink); font-weight: 700; }
+.k-bar.ask .k-price span { color: var(--ok); font-weight: 700; }
 @keyframes kpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(168, 131, 76, 0.55); } 50% { box-shadow: 0 0 0 9px rgba(168, 131, 76, 0); } }
-@media (prefers-reduced-motion: reduce) { .w-page .k-bar.ask .k-gate { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .k-bar.ask .k-gate { animation: none; } }
