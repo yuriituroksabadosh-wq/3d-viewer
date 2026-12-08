@@ -29,6 +29,7 @@ const chatId = JSON.parse(fs.readFileSync(path.join('keys', 'telegram.json'), 'u
 const CLIENT_COMMANDS = [
   { command: 'kitchen', description: '🧮 Прорахунок кухні' },
   { command: 'wardrobe', description: '🚪 Конструктор шафи' },
+  { command: 'cabinet', description: '🗄 Тумби і комоди' },
   { command: 'start', description: 'Головне меню' },
 ];
 await tg('setMyCommands', {
@@ -41,8 +42,8 @@ await tg('setMyCommands', {
 console.log('3/3 Опис бота і кнопка «Меню»…');
 const checks = [
   await tg('setMyCommands', { commands: CLIENT_COMMANDS }),
-  await tg('setMyDescription', { description: 'М3 — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n🚪 Зберіть шафу-купе чи розпашну — теж з ціною.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nНатисніть «Запустити» ↓' }),
-  await tg('setMyShortDescription', { short_description: 'М3: прорахунок кухні й шафи за хвилину і зв\'язок з менеджером.' }),
+  await tg('setMyDescription', { description: 'М3 — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n🚪 Зберіть шафу-купе чи розпашну — теж з ціною.\n🗄 Комод, тумба приліжкова, підвісна чи у ванну — теж з ціною.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nНатисніть «Запустити» ↓' }),
+  await tg('setMyShortDescription', { short_description: 'М3: прорахунок кухні, шафи й тумб за хвилину і зв\'язок з менеджером.' }),
   await tg('setChatMenuButton', { menu_button: { type: 'commands' } }),
 ];
 for (const c of checks) if (!c.ok) console.error('Telegram: ' + c.description);

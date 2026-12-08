@@ -41,7 +41,7 @@ const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.h
 // Конструктор шафи — у меню клієнта й менеджера (команда «шафа» теж)
 const WARDROBE_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/wardrobe.html';
 // Щоразу нова адреса: Telegram на iPhone тримає стару сторінку в кеші й не бачить оновлень
-// Конструктор тумб і комодів — теж у тесті (лише менеджеру)
+// Конструктор тумб і комодів
 const CABINET_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/cabinet.html';
 const cUrl = () => `${CABINET_URL}?v=${Date.now().toString(36)}`;
 const wUrl = () => `${WARDROBE_URL}?v=${Date.now().toString(36)}`;
@@ -51,9 +51,9 @@ const kUrl = () => `${KITCHEN_URL}?v=${Date.now().toString(36)}`;
 const BTN_CALC = '🧮 Прорахунок кухні';
 const BTN_MANAGER = '✉️ Написати менеджеру';
 const BTN_WARDROBE = '🚪 Конструктор шафи';
-const mainKb = { keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
-// Меню менеджера/розробника (CHAT_ID): те саме + конструктори, що ще в тесті
-const BTN_CABINET = '🗄 Тумби і комоди (тест)';
+const BTN_CABINET = '🗄 Тумби і комоди';
+const mainKb = { keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
+// Меню менеджера/розробника (CHAT_ID): поки те саме, що й у клієнтів (сюди — конструктори в тесті)
 const devKb = () => ({ keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
 const startBtns = () => ({ inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: kUrl() } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] });
 
@@ -214,7 +214,7 @@ async function onUpdate(request, env) {
     if (text === BTN_WARDROBE) { await reply('Тисни — відкриється з ціною:', { reply_markup: wardrobeBtn() }); return new Response('ok'); }
     if (/^\/?(шафа|wardrobe)$/i.test(text)) { await reply('Конструктор шафи:', { reply_markup: wardrobeBtn() }); await reply('Кнопка шафи є й у меню внизу — і в тебе, і в клієнтів.', { reply_markup: devKb() }); return new Response('ok'); }
     if (text === BTN_CABINET) { await reply('Тисни — відкриється з ціною:', { reply_markup: cabinetBtn() }); return new Response('ok'); }
-    if (/^\/?(тумби|тумба|комод|cabinet)$/i.test(text)) { await reply('Конструктор тумб і комодів (тест, клієнтам ще не показуємо):', { reply_markup: cabinetBtn() }); await reply('Кнопка тумб є й у меню внизу (бачиш лише ти).', { reply_markup: devKb() }); return new Response('ok'); }
+    if (/^\/?(тумби|тумба|комод|cabinet)$/i.test(text)) { await reply('Конструктор тумб і комодів:', { reply_markup: cabinetBtn() }); await reply('Кнопка тумб є й у меню внизу — і в тебе, і в клієнтів.', { reply_markup: devKb() }); return new Response('ok'); }
     if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
     const dr = /^\/?(сьогодні|вчора|today|yesterday)$/i.exec(text);
     if (dr) { await reply(await dayReport(env, kyivDay(Date.now() - (/вчора|yesterday/i.test(dr[1]) ? 86400e3 : 0)))); return new Response('ok'); }
@@ -243,17 +243,17 @@ async function onUpdate(request, env) {
     if (/^\/?(kitchen|кухня|конструктор)$/i.test(text)) { await reply('Конструктор кухні:', { reply_markup: kitchenBtn() }); await reply('Кнопка кухні є й у меню внизу — вона присилає кнопку з ціною.', { reply_markup: devKb() }); return new Response('ok'); }
     // Менеджеру — те саме меню, що й клієнту (перевірити, як бачить клієнт): постійні кнопки під полем вводу
     if (/^\/start\b/i.test(text) || text === BTN_MANAGER) {
-      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи» й «Написати менеджеру»; «🗄 Тумби і комоди (тест)» — лише ти.', { reply_markup: devKb() });
+      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи», «Тумби і комоди» й «Написати менеджеру».', { reply_markup: devKb() });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня й шафа)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи\n• <b>тумби</b> — кнопка тестового конструктора тумб і комодів', { reply_markup: startBtns() });
+    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня, шафа, тумби)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи\n• <b>тумби</b> — кнопка конструктора тумб і комодів', { reply_markup: startBtns() });
     return new Response('ok');
   }
 
   // Клієнт: /start — привітання; інше — передаємо менеджеру
   if (/^\/start\b/.test(text)) {
     // Постійні кнопки під полем вводу — клієнтові не треба нічого писати
-    await reply('Вітаємо! Це бот М3 🙂\n\n🧮 <b>Прорахунок кухні</b> — зберіть кухню з модулів і одразу побачите орієнтовну ціну.\n🚪 <b>Конструктор шафи</b> — шафа-купе чи розпашна, теж з ціною.\n✉️ <b>Написати менеджеру</b> — з будь-яким питанням.\n\nКнопки — внизу екрана. Тут також з\'являтимуться ваші 3D-проєкти.', { reply_markup: mainKb });
+    await reply('Вітаємо! Це бот М3 🙂\n\n🧮 <b>Прорахунок кухні</b> — зберіть кухню з модулів і одразу побачите орієнтовну ціну.\n🚪 <b>Конструктор шафи</b> — шафа-купе чи розпашна, теж з ціною.\n🗄 <b>Тумби і комоди</b> — комод, приліжкова, підвісна чи у ванну, теж з ціною.\n✉️ <b>Написати менеджеру</b> — з будь-яким питанням.\n\nКнопки — внизу екрана. Тут також з\'являтимуться ваші 3D-проєкти.', { reply_markup: mainKb });
     return new Response('ok');
   }
   if (text === BTN_MANAGER) {
@@ -263,6 +263,11 @@ async function onUpdate(request, env) {
   // Шафа: текстова кнопка меню або «шафа» → inline web_app (з initData — є ціна)
   if (text === BTN_WARDROBE || /^\/?(шафа|wardrobe)$/i.test(text)) {
     await reply('Конструктор шафи: купе чи розпашна, з наповненням і дверима — ціна рахується одразу.', { reply_markup: wardrobeBtn() });
+    return new Response('ok');
+  }
+  // Тумби й комоди: кнопка меню або «тумби» → inline web_app з ціною
+  if (text === BTN_CABINET || /^\/?(тумби|тумба|комод|cabinet)$/i.test(text)) {
+    await reply('Конструктор тумб і комодів: комод, приліжкова, підвісна чи у ванну — ціна рахується одразу.', { reply_markup: cabinetBtn() });
     return new Response('ok');
   }
   // Текстова кнопка меню «Прорахунок кухні» → inline web_app (лише так Mini App отримує initData і показує ціну)
@@ -866,7 +871,7 @@ async function wardrobeDay(env, day) {
   const w = JSON.parse((await env.M3.get(`wday:${day}`)) || 'null');
   const cb = JSON.parse((await env.M3.get(`cday:${day}`)) || 'null');
   const ln = (t, x) => (x ? `\n\n${t}: заходили ${(x.ids || []).length}, прорахунків ${x.calcs || 0}, PDF ${x.pdfs || 0}, заявок ${x.orders || 0}` : '');
-  return ln('🚪 Конструктор шафи', w) + ln('🗄 Тумби і комоди (тест)', cb);
+  return ln('🚪 Конструктор шафи', w) + ln('🗄 Тумби і комоди', cb);
 }
 /** Сторінка конструктора відкрита — порахувати відвідувача. */
 async function kitchenVisit(request, env) {
