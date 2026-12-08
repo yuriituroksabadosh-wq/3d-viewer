@@ -45,16 +45,18 @@ export function layoutW(c) {
   const n = Math.max(1, secs.length);
   // Ширини: задані вручну лишаються, решту ділимо порівну. Модуль — до 1500 мм (як роблять у цеху: 2000 → 2 модулі по 1000),
   // тож широку шафу ділимо на модулі по перегородках — на стику дві боковини (2×18) замість перегородки.
-  const fixed = secs.filter((s) => s.w > 0);
-  const fixedSum = fixed.reduce((a, s) => a + s.w, 0);
-  const autoN = n - fixed.length;
+  // s.w — ширина секції з боковинами, як її ввів клієнт (своя боковина на краю / стику — 18, перегородка — навпіл).
+  // Тож коли переїжджає стик модулів, задане число не змінюється — змінюється лише чиста ширина всередині.
+  const edge = sides ? T : 0;
+  const autoN = secs.filter((s) => !(s.w > 0)).length;
   let joints = new Set(), clear = 0, ws = [];
   for (let it = 0; it < 4; it++) {
     clear = Wi - (n - 1) * T - joints.size * T;
+    const share = (i) => (i === 0 ? edge : joints.has(i - 1) ? T : T / 2) + (i === n - 1 ? edge : joints.has(i) ? T : T / 2);
+    const fixedSum = secs.reduce((a, s, i) => a + (s.w > 0 ? s.w - share(i) : 0), 0);
     const autoW = autoN ? (clear - fixedSum) / autoN : 0;
-    ws = secs.map((s) => (s.w > 0 ? s.w : autoW));
-    // усі ширини задані вручну — остання секція забирає решту (щоб не лишалось порожнього місця)
-    if (!autoN && n > 1) ws[n - 1] = clear - ws.slice(0, -1).reduce((p, w) => p + w, 0);
+    ws = secs.map((s, i) => (s.w > 0 ? s.w - share(i) : autoW));
+    // Задані вручну ширини не підганяємо (сусіди самі не роздуваються): не влазить чи лишився зазор — лише червона мітка
     // Скільки модулів треба (жадібно), потім стики ставимо на перегородки, найближчі до рівного поділу
     let nj = new Set(), run = 0;
     ws.forEach((w, i) => { if (i > 0 && run + T + w > MOD_IN) { nj.add(i - 1); run = w; } else run += (i > 0 ? T : 0) + w; });
@@ -77,7 +79,8 @@ export function layoutW(c) {
     if ([...nj].join() === [...joints].join()) break;
     joints = nj;
   }
-  const over = ws[n - 1] < 0 ? Math.round(-ws[n - 1]) : Math.round(ws.reduce((a, w) => a + w, 0) - clear);
+  const over = Math.round(ws.reduce((a, w) => a + w, 0) - clear);
+  const gap = !autoN && over < 0 ? -over : 0; // усі задані вручну й не заповнюють шафу
   const tooLong = ws.some((w) => w > MOD_IN); // секція ширша за модуль 1500 — треба ще секцію
   let x = ix0;
   const out = secs.map((s, i) => {
@@ -148,7 +151,7 @@ export function layoutW(c) {
   if (doorSpan) doorSpan.w = doorSpan.x1 - doorSpan.x0;
   return {
     T, PLINTH, kupe, fw, sf, sides, back, bx0, BW, topY, antH, mainTop, ix0, Wi, Hi, y0, y1, D, Dsh,
-    sections: out, parts, antSections, aparts, over, clear, free: sides, doorSpan,
+    sections: out, parts, antSections, aparts, over, gap, clear, free: sides, doorSpan,
     jointX, modules: jointX.length + 1, modW, tooLong, tooTall: mainTop > SHEET_L,
   };
 }

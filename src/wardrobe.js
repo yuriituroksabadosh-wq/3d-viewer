@@ -17,7 +17,8 @@ const KEY = 'm3-wardrobe-1';
 const DEFAULT = { v: 1, type: 'kupe', mount: 'free', W: 2400, H: 2600, D: 600, antresol: 450, sidesF: false, frame: 'none', frameW: 70, antSecs: 0, antShelf: false, antOpen: 'push', carcass: 'kronospan', cdecor: '', led: false, profile: 'combi', pcolor: 'silver', closer: 'none', doorsN: 0, fills: [], facade: 'kronospan', hardware: 'mid', drawerKit: 'dsp_ball', decor: 'k0110', view: 'inside' };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
-if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT }; S.sections = autofillW(S); }
+if (!S || S.v !== 1 || !Array.isArray(S.sections)) { S = { ...DEFAULT, wo: 1 }; S.sections = autofillW(S); }
+if (!S.wo) { for (const s of S.sections) if (s.w > 0) s.w = Math.min(1500, Math.round(s.w + 18)); S.wo = 1; } // старі збереження — чиста ширина → з боковинами
 if (!P.profile[S.profile]) S.profile = DEFAULT.profile; // старі ключі профілів (budget/mid/premium)
 if (!P.closer[S.closer]) S.closer = 'none';
 if (!P.pcolor[S.pcolor]) S.pcolor = 'silver';
@@ -240,9 +241,11 @@ function scheme() {
   const fit = $('fit');
   const sn = lay.sections.length;
   const narrow = lay.sections.filter((s) => s.w < 300);
-  fit.className = 'k-fit' + (lay.over > 0 || narrow.length || lay.tooLong || lay.tooTall ? ' bad' : ' good');
+  fit.className = 'k-fit' + (lay.over > 0 || lay.gap > 0 || narrow.length || lay.tooLong || lay.tooTall ? ' bad' : ' good');
   fit.textContent = lay.over > 0
-    ? `Секції ширші за шафу на ${lay.over} мм — зменште свою ширину`
+    ? `Не влазить: секції ширші за шафу на ${lay.over} мм — зменште ширину`
+    : lay.gap > 0
+      ? `Секції вужчі за шафу на ${lay.gap} мм — додайте ширину або очистіть поле (авто)`
     : lay.tooLong
       ? 'Модуль шафи — до 1500 мм: секція ширша — додайте ще одну секцію'
     : lay.tooTall
@@ -282,10 +285,10 @@ function rows() {
     const edge = lay.sides ? lay.T : 0;
     const add = (i === 0 ? edge : ls.jl ? lay.T : lay.T / 2) + (i === S.sections.length - 1 ? edge : ls.jr ? lay.T : lay.T / 2);
     w.placeholder = `${Math.round((ls.w || 0) + add)}`;
-    w.value = s.w > 0 ? Math.round((ls.w ?? s.w) + add) : ''; // фактична (остання може забрати решту)
+    w.value = s.w > 0 ? Math.round(s.w) : '';
     w.title = 'Ширина секції з боковинами, мм (порожньо — авто)';
     w.setAttribute('aria-label', `Секція ${i + 1}: ширина з боковинами, мм (порожньо — авто)`);
-    w.onchange = () => { const v = Math.round(+w.value || 0); s.w = v >= 250 ? Math.min(1500, v) - add : 0; render(); };
+    w.onchange = () => { const v = Math.round(+w.value || 0); s.w = v >= 250 ? Math.min(1500, v) : 0; render(); };
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'k-del';
