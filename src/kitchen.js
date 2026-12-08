@@ -2,7 +2,7 @@
 // й надсилає заявку менеджеру в бот. Ціну рахує воркер (/kprice): сайт собівартості не знає. Щоб побачити ціну —
 // підтвердити номер через бота; 2 прорахунки безкоштовно, далі — оплата на картку з підтвердженням менеджером.
 import P from './kitchen-prices.json';
-import { autofill, layout, frontsOf, refit, heights } from './kitchen-calc.js';
+import { autofill, layout, frontsOf, heights } from './kitchen-calc.js';
 import { NOTIFY_URL } from './notify.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
 import { brandHeader } from './brand-pdf.js';
@@ -81,7 +81,6 @@ function rowList(row) {
     type.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: тип`);
     for (const [k, d] of Object.entries(P[row])) if (k !== 'corner' || S.shape !== 'line' || m.type === 'corner') type.add(new Option(d.name, k, false, k === m.type));
     type.onchange = () => {
-      const oldW = m.w;
       m.type = type.value;
       if (row === 'upper') m.tm = true;
       if (m.type === 'corner' && !m.f) m.f = 500;
@@ -90,7 +89,6 @@ function rowList(row) {
         if (!ws.includes(m.w)) m.w = ws.reduce((a, b) => (Math.abs(b - m.w) < Math.abs(a - m.w) ? b : a), ws[0]);
         m.own = false;
       }
-      if (row === 'lower') refit(S, P, S.shape, lens(), row, i, oldW);
       render();
     };
     // Ширина: стандартні або «Інший розмір» (поле вводу); посудомийка — лише 450/600
@@ -113,10 +111,9 @@ function rowList(row) {
       wEl.value = m.w;
       wEl.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: свій розмір, мм`);
       wEl.onchange = () => {
-        const v = Math.round(+wEl.value || 0), oldW = m.w;
+        const v = Math.round(+wEl.value || 0);
         if (!v) { m.own = false; m.w = 600; } else { m.own = true; m.w = Math.min(1200, Math.max(150, v)); }
-        if (row === 'upper') m.manual = true;
-        else refit(S, P, S.shape, lens(), row, i, oldW);
+        if (row === 'upper') m.manual = true; // сусідів не підганяємо: не влазить — червона мітка над схемою
         render();
       };
     } else {
@@ -125,9 +122,8 @@ function rowList(row) {
       for (const v of ws) wEl.add(new Option(`${v} мм`, v, false, v === m.w));
       if (!fixed) wEl.add(new Option('Інший розмір…', 'own'));
       wEl.onchange = () => {
-        const oldW = m.w;
-        if (row === 'upper') m.manual = true;
-        if (wEl.value === 'own') m.own = true; else { m.w = +wEl.value; m.own = false; if (row === 'lower') refit(S, P, S.shape, lens(), row, i, oldW); }
+        if (row === 'upper') m.manual = true; // сусідів не підганяємо: не влазить — червона мітка над схемою
+        if (wEl.value === 'own') m.own = true; else { m.w = +wEl.value; m.own = false; }
         render();
         if (m.own) box.querySelectorAll('input.k-w')[0]?.focus();
       };
