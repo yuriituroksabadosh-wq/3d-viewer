@@ -147,8 +147,12 @@ export function estimate(cfg, P, over = {}) {
   // Корпус по Віяру: плита + крайка (матеріал) і порізка + крайкування + свердління (послуги)
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
-  const carcMat = q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
-  const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
+  // Матеріал корпусу: ДСП Kronospan (плита Віяра) або Egger (як у фасадів Egger — плита за м², крайка з порізкою)
+  const eg = c.carcass === 'egger' && C.facades?.egger;
+  const carcMat = eg
+    ? q.a * (((eg.sheet[0] + eg.sheet[1]) / 2 / eg.area) * V.slabK) + q.p * (eg.tape * V.tapeK + eg.edging + V.cutK * eg.cut) + q.hdf * hdfM2
+    : q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
+  const carcSrv = (eg ? 0 : q.p * V.cutK * V.cutM + q.p * V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   // Фасади: ДСП/AGT — лист «від–до» + крайка по периметру + порізка + отвори під петлі; МДФ — готовий фасад за м²
   const facadeCost = (i) => {
     if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
@@ -165,7 +169,7 @@ export function estimate(cfg, P, over = {}) {
   };
   const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
   const FUR = 'Фурнітура: петлі, ящики, кріплення';
-  add('Корпуси', carcMat + carcSrv);
+  add(eg ? 'Корпуси (ДСП Egger)' : 'Корпуси', carcMat + carcSrv);
   // Кріплення на кухню — у межах fixMin…fixMax (з націнкою це ~4–6 тис.), росте з кількістю модулів
   if (s.misc > 0) add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc * C.fixK)), hk);
   add(FUR, s.kits, hk);

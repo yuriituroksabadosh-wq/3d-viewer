@@ -507,7 +507,7 @@ function kitchenCfg(c) {
   const s = (v) => clean(v, 20);
   const o = c.options && typeof c.options === 'object' ? c.options : {};
   return {
-    lower: mods(c.lower), upper: mods(c.upper), facade: s(c.facade), hardware: s(c.hardware), drawers: s(c.drawers),
+    lower: mods(c.lower), upper: mods(c.upper), carcass: s(c.carcass), facade: s(c.facade), hardware: s(c.hardware), drawers: s(c.drawers),
     handles: s(c.handles), worktop: s(c.worktop), cornice: s(c.cornice), upperMode: s(c.upperMode),
     roomH: +c.roomH || 2700, upperH: +c.upperH || 720,
     options: Object.fromEntries(Object.keys(KP.options || {}).map((k) => [k, !!o[k]])),
@@ -519,7 +519,7 @@ function kitchenQuote(cfg) {
   const r = estimate(cfg, KPC);
   const range = (over) => { const e = estimate(cfg, KPC, over); return { low: e.low, high: e.high }; };
   const chips = {};
-  for (const [key, list] of [['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers]]) {
+  for (const [key, list] of [['carcass', KP.carcass], ['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers]]) {
     chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
   }
   return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };

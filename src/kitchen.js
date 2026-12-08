@@ -21,7 +21,7 @@ const ROWS = { lower: 'Нижні', upper: 'Верхні' };
 const KEY = 'm3-kitchen-2';
 const DEFAULT = {
   v: 2, sync2: true, shape: 'line', walls: [3000, 2000, 2000], fridge: true, roomH: 2700, upperMode: 'auto', upperH: 720, view: 'front',
-  facade: 'kronospan', handles: 'gola', worktop: 'dsp38', hardware: 'mid', drawers: 'metabox', options: { led: true, drying: true, tray: false },
+  carcass: 'kronospan', facade: 'kronospan', handles: 'gola', worktop: 'dsp38', hardware: 'mid', drawers: 'metabox', options: { led: true, drying: true, tray: false },
 };
 
 let S;
@@ -30,6 +30,7 @@ if (!S || S.v !== 2 || !Array.isArray(S.lower)) S = { ...DEFAULT, ...autofill('l
 if (!S.upperMode) S.upperMode = S.upperOwn ? 'own' : 'auto';
 if (!S.roomH) S.roomH = 2700;
 if (!S.drawers) S.drawers = 'metabox';
+if (!P.carcass[S.carcass]) S.carcass = 'kronospan';
 // Стара версія вимикала підтягування верху за будь-якої правки — вмикаємо знову
 if (!S.sync2) { S.upperManual = false; S.sync2 = true; }
 if (!S.cornice) S.cornice = S.options?.cornice ? 'c70' : 'none';
@@ -155,7 +156,9 @@ function tex(d) {
   return TEX[d.k];
 }
 let svgSeq = 0;
-const cdecor = () => P.decors.carcass[0]; // корпус на схемі білий — вибору немає, його й так не видно
+// Корпус: Kronospan (базові білі/сірі + уся палітра) або Egger — від матеріалу список кольорів
+const carcList = () => (S.carcass === 'egger' ? P.decors.egger : [...P.decors.carcass, ...P.decors.kronospan].filter((d, i, a) => a.findIndex((x) => x.k === d.k) === i));
+const cdecor = () => carcList().find((d) => d.k === S.cdecor) || carcList()[0];
 const dark = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) < 110; };
 /** Кольори схеми під вибрані декори: фасади, корпус; ручки й підписи світлі на темному. */
 const decorStyle = () => {
@@ -447,7 +450,7 @@ const api = (path, body) => fetch(`${NOTIFY_URL}${path}`, {
   method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ initData: tg.initData, ...body }),
 }).then((x) => x.json());
 const cfgOf = () => ({
-  lower: S.lower, upper: S.upper, facade: S.facade, hardware: S.hardware, drawers: S.drawers, handles: S.handles, worktop: S.worktop,
+  lower: S.lower, upper: S.upper, carcass: S.carcass, facade: S.facade, hardware: S.hardware, drawers: S.drawers, handles: S.handles, worktop: S.worktop,
   cornice: S.cornice, options: S.options, roomH: S.roomH, upperMode: S.upperMode, upperH: S.upperH,
 });
 const active = () => Q.until > Date.now();
@@ -725,7 +728,11 @@ function render() {
   const ownInp = own.querySelector('input');
   if (document.activeElement !== ownInp) ownInp.value = S.upperH;
   for (const row of Object.keys(ROWS)) rowList(row);
-  // Фасади й фурнітура — з вилкою ціни цієї кухні
+  // Корпус, фасади й фурнітура — з вилкою ціни цієї кухні
+  chips($('carcass'), Object.entries(P.carcass).map(([k, v]) => [k, v.name, chipSub('carcass', k)]), () => S.carcass, (v) => { S.carcass = v; S.cdecor = ''; });
+  if (!carcList().some((d) => d.k === S.cdecor)) S.cdecor = carcList()[0].k;
+  swatches($('cdecor'), carcList(), () => cdecor().k, (k) => { S.cdecor = k; });
+  $('cdecor-name').textContent = `· ${cdecor().name}`;
   chips($('facade'), Object.entries(P.facade).map(([k, v]) => [k, v.name, chipSub('facade', k)]), () => S.facade, (v) => { S.facade = v; });
   if (!fdecors().some((d) => d.k === S.fdecor)) S.fdecor = fdecors()[0]?.k;
   if (!fdecors().some((d) => d.k === S.fdecorU)) S.fdecorU = S.fdecor;
@@ -876,6 +883,7 @@ function summaryLines() {
     `Низ і пенали: ${list('lower')}`,
     `Висоти: приміщення ${heights(S, P).room}, низ ${heights(S, P).lowTop}, фартух ${P.apron}, верх ${heights(S, P).upH}${heights(S, P).corn ? `, ${heights(S, P).corn.name.toLowerCase()}` : ''}`,
     `Верх: ${list('upper')}`,
+    `Корпус: ${P.carcass[S.carcass]?.name}, ${cdecor().name}`,
     `Фасади: ${P.facade[S.facade]?.name}${fdecor().name ? (S.fsplit ? ` — низ ${fdecor().name}, верх ${fdecorU().name}` : ` — ${fdecor().name}`) : ''} · Ручки: ${P.handles[S.handles]?.name}`,
     `Стільниця: ${P.worktop[S.worktop]?.name} · Фурнітура: ${P.hardware[S.hardware]?.name} · Ящики: ${P.drawers[S.drawers]?.name}`,
     on.length ? `Додатково: ${on.join(', ')}` : '',

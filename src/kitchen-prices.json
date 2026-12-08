@@ -169,6 +169,10 @@
       "fronts": 0
     }
   },
+  "carcass": {
+    "kronospan": { "name": "ДСП Kronospan" },
+    "egger": { "name": "ДСП Egger" }
+  },
   "facade": {
     "kronospan": {
       "name": "ДСП Kronospan",
