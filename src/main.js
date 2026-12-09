@@ -172,11 +172,12 @@ async function main() {
 
   // Термін дії пропозиції минув — модель не показуємо, менеджеру сигнал «клієнт повернувся»
   const expiry = SHOT ? null : await expiryOf(name);
-  if (isExpired(expiry)) {
+  // Якщо менеджер увімкнув підтвердження проєкту — з клієнтом уже домовились, термін ціни не блокує
+  const expiredRes = isExpired(expiry) ? await notify('expired', name, name, tg) : null;
+  if (isExpired(expiry) && !(expiredRes && expiredRes.confirm)) {
     $('loader').classList.add('done');
     showError(`Термін дії цієї пропозиції минув ${uaDate(expiry)}. Ціни могли змінитися — напишіть менеджеру М3 @${MANAGER_TELEGRAM}, і ми оновимо пропозицію.`);
     $('title').textContent = 'Пропозиція завершилась';
-    notify('expired', name, name, tg);
     return;
   }
 
@@ -249,7 +250,8 @@ async function main() {
     }
   }
   // Відкриття — менеджеру; якщо цей клієнт уже відмовлявся (з іншого пристрою) — доступ закрито
-  if (!SHOT) notify('open', name, $('title').textContent, tg).then((r) => {
+  const openRes = SHOT ? Promise.resolve(null) : notify('open', name, $('title').textContent, tg);
+  openRes.then((r) => {
     if (r && r.closed) { try { localStorage.setItem(closedKey, '1'); } catch { /* немає */ } location.reload(); }
   });
 
@@ -742,7 +744,7 @@ async function main() {
     const declineBtn = $('decline');
     declineBtn.hidden = false;
     // Термін дії пропозиції — над кнопкою
-    if (expiry) {
+    if (expiry && !isExpired(expiry)) {
       const chip = $('valid');
       chip.textContent = `Ціна дійсна до ${uaDate(expiry)}`;
       chip.hidden = false;
@@ -794,6 +796,93 @@ async function main() {
       body.append(own, ownBtn);
       close = openSheet('Відмовитись', body);
     });
+  }
+
+  // ---- «Підтверджую проєкт»: коли з клієнтом уже домовились, менеджер вмикає в боті «підтвердження 48».
+  // Тоді замість «Замовити»/«відмовитись» — кнопка підтвердження (з галочкою «усе перевірив») або зауваження.
+  const showConfirm = (c) => {
+    if (!c) return;
+    for (const id of ['order', 'decline', 'valid']) $(id).hidden = true;
+    const btn = $('confirm');
+    const chip = $('confirmed');
+    if (c.state === 'done') {
+      btn.hidden = true;
+      chip.innerHTML = ICONS.check + `<span>Проєкт підтверджено${c.at ? ` ${new Date(c.at).toLocaleDateString('uk-UA')}` : ''}</span>`;
+      chip.hidden = false;
+      return;
+    }
+    chip.hidden = true;
+    btn.hidden = false;
+    btn.innerHTML = ICONS.check + '<span>Підтверджую проєкт</span>';
+  };
+  if (!SHOT) {
+    const btnOf = (label, fn, main) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = main ? 'btn order-go' : 'btn';
+      b.innerHTML = (main ? ICONS.check : '') + `<span>${label}</span>`;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const writeOk = () => new Promise((resolve) => {
+      try {
+        if (inTelegram && tg.requestWriteAccess && (!tg.isVersionAtLeast || tg.isVersionAtLeast('6.9'))) { tg.requestWriteAccess(() => resolve()); return; }
+      } catch { /* нижче */ }
+      resolve();
+    });
+    $('confirm').addEventListener('click', () => {
+      const body = document.createElement('div');
+      body.className = 'order-sheet confirm-sheet';
+      const msg = document.createElement('p');
+      msg.innerHTML = 'Перегляньте, будь ласка, ще раз: <b>розміри, матеріали й кольори, фурнітуру, наповнення</b>. За цим проєктом ми виготовимо меблі.';
+      const label = document.createElement('label');
+      label.className = 'confirm-check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      label.append(box, document.createTextNode(' Я переглянув(-ла) проєкт, з усім згоден(-на)'));
+      let close = () => {};
+      const finish = (html, ok) => {
+        body.replaceChildren(msg);
+        msg.innerHTML = html;
+        body.append(btnOf(ok && inTelegram ? 'Перейти в чат' : 'Закрити', () => {
+          if (ok && inTelegram) { try { tg.disableClosingConfirmation && tg.disableClosingConfirmation(); tg.close(); } catch { /* немає */ } }
+          close();
+        }, true));
+      };
+      const go = btnOf('Підтверджую', async () => {
+        body.querySelectorAll('button, input, textarea').forEach((b) => { b.disabled = true; });
+        await writeOk(); // щоб бот надіслав клієнту підтвердження в чат
+        const res = await notify('confirm', name, $('title').textContent, tg);
+        if (res && res.confirm) showConfirm(res.confirm);
+        if (res && res.ok) finish('✅ <b>Дякуємо! Проєкт підтверджено.</b><br><br>Беремо його в роботу — менеджер напише вам про наступні кроки.', true);
+        else finish(`Не вдалося надіслати підтвердження. Напишіть, будь ласка, менеджеру @${MANAGER_TELEGRAM}.`, false);
+      }, true);
+      go.disabled = true;
+      box.addEventListener('change', () => { go.disabled = !box.checked; });
+      // Зауваження: «є нюанси» — текстом менеджеру, проєкт лишається непідтвердженим
+      const remark = btnOf('Є зауваження', () => {
+        remark.hidden = true;
+        const t = document.createElement('textarea');
+        t.className = 'reason-text';
+        t.rows = 4;
+        t.maxLength = 1500;
+        t.placeholder = 'Що змінити? Напишіть усе, що помітили…';
+        const send = btnOf('Надіслати зауваження', async () => {
+          const text = t.value.trim();
+          if (!text) return;
+          body.querySelectorAll('button, input, textarea').forEach((b) => { b.disabled = true; });
+          await writeOk();
+          const res = await notify('remark', name, $('title').textContent, tg, text);
+          if (res && res.ok) finish('✏️ <b>Зауваження передано менеджеру.</b><br><br>Після правок ми оновимо 3D-модель — переглянете й підтвердите за тим самим посиланням.', true);
+          else finish(`Не вдалося надіслати. Напишіть, будь ласка, менеджеру @${MANAGER_TELEGRAM}.`, false);
+        });
+        body.append(t, send);
+        t.focus();
+      });
+      body.append(msg, label, go, remark);
+      close = openSheet('Підтвердження проєкту', body);
+    });
+    openRes.then((r) => showConfirm(r && r.confirm));
   }
 
   // ---- Меню в шапці ----

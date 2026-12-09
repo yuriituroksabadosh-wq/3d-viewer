@@ -710,3 +710,14 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .sv-page { background: #fff; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.35); overflow: auto; flex: none; }
 .sv-page img { display: block; width: 100%; height: auto; cursor: zoom-in; }
 .sv-page.zoom img { width: 260%; max-width: none; cursor: zoom-out; }
+
+/* Підтвердження проєкту (кнопка «Підтверджую проєкт», вмикає менеджер у боті) */
+.confirmed-chip { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 10px; border-radius: 19px;
+  background: rgba(20, 18, 16, 0.88); border: 1px solid var(--gold); color: #f1e6d2; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.confirmed-chip[hidden] { display: none; }
+.confirmed-chip svg { width: 20px; height: 20px; color: var(--gold); }
+.confirm-check { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.35; cursor: pointer; }
+.confirm-check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--gold-2); }
+.order-sheet .btn:disabled { opacity: .45; }
+body.shot .confirmed-chip { display: none !important; }
