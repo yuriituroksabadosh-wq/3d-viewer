@@ -235,12 +235,44 @@ function addSurfaceTie(root, f, cache) {
   root.add(node);
 }
 
+// Петля-кріплення (у .dae порожній вузол «Завіса …», точка — зі скрипта): чашка в фасаді + плече в корпусі.
+// Осі з БАЗИСу (№49): точка на внутрішній пласті фасаду, 15 мм від краю з петлями; X — з фасаду вглиб корпусу,
+// Y — від краю всередину фасаду. Назви «Чашка»/«Плече» — щоб findOpeners рухав чашку з дверима, а плече лишав.
+const HINGE_FASTENER_RE = /завіс|петл/i;
+function addHinge(root, f, cache) {
+  if (!cache.hinge) {
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb7bcc2, metalness: 0.8, roughness: 0.35, name: 'Петля (метал)' });
+    cache.hinge = {
+      metal,
+      cup: new THREE.CylinderGeometry(17.5, 17.5, 12, 24).rotateZ(Math.PI / 2).translate(-6, 7.5, 0), // у товщі фасаду
+      arm: new THREE.BoxGeometry(12, 52, 16).translate(7, -14, 0), // від чашки до боковини
+    };
+  }
+  const ax = new THREE.Vector3(...f.ax).normalize();
+  const ay = new THREE.Vector3(...(f.ay || [0, 0, 1])).normalize();
+  const az = new THREE.Vector3().crossVectors(ax, ay);
+  const node = new THREE.Object3D();
+  node.name = f.name;
+  new THREE.Matrix4().makeBasis(ax, ay, az).setPosition(...f.p).decompose(node.position, node.quaternion, node.scale);
+  for (const [name, geo] of [['Чашка', cache.hinge.cup], ['Плече', cache.hinge.arm]]) {
+    const piece = new THREE.Object3D();
+    piece.name = name;
+    piece.add(new THREE.Mesh(geo, cache.hinge.metal));
+    node.add(piece);
+  }
+  root.add(node);
+}
+
 function addFasteners(root, list) {
   const cache = new Map();
   const mfCache = {};
   let boxes = null;
   const up = new THREE.Vector3(0, 1, 0);
   for (const f of list) {
+    if (HINGE_FASTENER_RE.test(f.name || '') && Array.isArray(f.p) && Array.isArray(f.ax)) {
+      addHinge(root, f, mfCache);
+      continue;
+    }
     if (MINIFIX_RE.test(f.name || '') && Array.isArray(f.p) && Array.isArray(f.ax)) {
       boxes = boxes || boardBoxes(root);
       addMinifix(root, f, boxes, mfCache);
@@ -317,7 +349,7 @@ function findOpeners(parts) {
   for (const p of parts) if (p.key === 'facade') for (let o = p.node; o; o = o.parent) withFacade.add(o);
   const hingeRoot = (p) => {
     let root = null;
-    for (let o = p.node; o && !withFacade.has(o); o = o.parent) if (/петл/i.test(splitName(o.name).title)) root = o;
+    for (let o = p.node; o && !withFacade.has(o); o = o.parent) if (/петл|завіс/i.test(splitName(o.name).title)) root = o;
     return root;
   };
   const hinges = parts.filter((p) => p.key !== 'room' && p.key !== 'facade' && hingeRoot(p));
@@ -328,8 +360,17 @@ function findOpeners(parts) {
   // Шухляда: деталі з «ящик» у назві і вся система висування (TANDEMBOX, LEGRABOX…) — крім напрямних, вони в корпусі
   const DRAWER_SYS = /ящик|яшик|шухляд|tandembox|legrabox|merivobox|metabox|antaro|intivo|innotech|arcitech|atira|modern ?box|модерн ?бокс/i;
   const RAIL = /направля|runner|movento|tandem.*направ|quadro/i;
-  const boxBits = parts.filter((p) => p.key !== 'facade' && p.key !== 'room'
-    && hasAncestor(p.node, (n) => DRAWER_SYS.test(n)) && !hasAncestor(p.node, (n) => RAIL.test(n)));
+  // Вирішує найближчий предок: «Шухляда…» всередині вузла «Направляючі…» (№49) — це ящик, а деталі самих
+  // напрямних — ні. «Шухляда під телескопічні направляющі» — ящик, хоч і має «направля» в назві.
+  const sysOf = (node) => {
+    for (let o = node; o; o = o.parent) {
+      const t = splitName(o.name).title.toLowerCase();
+      if (DRAWER_SYS.test(t) && (!RAIL.test(t) || /^(шухляд|ящик|яшик)/.test(t))) return 'box';
+      if (RAIL.test(t)) return 'rail';
+    }
+    return null;
+  };
+  const boxBits = parts.filter((p) => p.key !== 'facade' && p.key !== 'room' && sysOf(p.node) === 'box');
   // Шухляда — ціла група (найвищий вузол системи без фасадів усередині): дно верхньої шухляди не дістанеться нижній
   const drawerRoot = (p) => {
     let root = p.node;
@@ -343,6 +384,12 @@ function findOpeners(parts) {
     const g = drawerGroups.get(r);
     g.parts.push(p);
     g.box.union(p.box);
+  }
+  // Куди їде шухляда — уздовж боковин ящика (найдовший горизонтальний вимір «Бок…»). Інакше сусідній фасад,
+  // повернутий боком (планка біля столу на №49), забирав собі шухляду, що стоїть поруч
+  for (const g of drawerGroups.values()) {
+    const side = g.parts.find((p) => /^бок/i.test(p.name.title.trim()));
+    g.slide = side ? (side.size.x > side.size.z ? 0 : 2) : null;
   }
   const used = new Set();
   const openers = [];
@@ -410,7 +457,7 @@ function findOpeners(parts) {
       return bx.max[U] > b.min[U] + 10 && bx.min[U] < b.max[U] - 10
         && c.y > b.min.y - 20 && c.y < b.max.y + 20 && Math.abs(c[T] - f.center[T]) < 700;
     };
-    const box = near.length ? [] : [...drawerGroups.values()].flatMap((g) =>
+    const box = near.length ? [] : [...drawerGroups.values()].filter((g) => g.slide == null || g.slide === t).flatMap((g) =>
       g.box.max.y - g.box.min.y <= s.y + 40 ? (fits(g.box) ? g.parts : []) : g.parts.filter((p) => fits(p.box)))
       .filter((p) => !used.has(p));
     // Без петель і шухляди, а за фасадом — посудомийна машина: фасад відкидається донизу разом із її дверцятами
@@ -682,11 +729,16 @@ export async function loadGltfModel(buffer, title) {
     p.center = p.box.getCenter(new THREE.Vector3());
     allBox.union(p.box);
     if (p.key !== 'room') furnBox.union(p.box);
-    // Усередині блоку «Фасад…» бувають петлі, планки, службові блоки — фасад лише плита (тонка, ≥100 мм у двох вимірах)
+    // Усередині блоку «Фасад…» бувають петлі, планки, службові блоки — фасад лише плита (тонка, ≥60 мм у двох вимірах: фасади шухляд у столі №49 — 98 мм)
     if (p.key === 'facade') {
       const d = [p.size.x, p.size.y, p.size.z].sort((a, b) => a - b);
-      if (d[0] > 40 || d[1] < 100) p.key = 'corpus';
+      if (d[0] > 40 || d[1] < 60) p.key = 'corpus';
     }
+  }
+  // Низький (до 100 мм) «фасад_внутрішній» — передня стінка внутрішньої шухляди за дверима (№45), не фасад:
+  // інакше вона їде як звичайна шухляда, крізь зачинені двері
+  for (const p of parts) {
+    if (p.key === 'facade' && /внутр/i.test(p.name.title) && [p.size.x, p.size.y, p.size.z].sort((a, b) => a - b)[1] < 100) p.key = 'corpus';
   }
   const box = furnBox.isEmpty() ? allBox : furnBox;
   // У «Замірах» лежать і стіни, і техніка зі стільницею, розетками, мийкою. Кнопка «Стіни» ховає лише

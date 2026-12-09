@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, instance, prune, weld, textureCompress, meshopt, getBounds } from '@gltf-transform/functions';
+import { dedup, instance, prune, weld, textureCompress, meshopt, getBounds, mergeDocuments } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { daeToDocument } from './dae-parse.mjs';
@@ -141,6 +141,40 @@ async function viaAssimp() {
 
 
   return io.read(rawGlb);
+}
+
+// Стіни: якщо в БАЗИСі «Заміри» приховані, SaveTo пише в .dae порожній вузол (№45, №49). Тоді добудовуємо
+// їх з геометрії скрипта (m3-viewer.json → geom, той самий світовий простір, мм, Y угору)
+if (!fromGeom) addRoomFromGeom(doc);
+function addRoomFromGeom(target) {
+  const jsonPath = path.join(daeDir, 'm3-viewer.json');
+  if (!fs.existsSync(jsonPath)) return;
+  let g;
+  try {
+    const raw = fs.readFileSync(jsonPath);
+    let text = new TextDecoder('utf-8').decode(raw);
+    if (text.includes('�')) text = new TextDecoder('windows-1251').decode(raw);
+    g = JSON.parse(text.replace(/^﻿/, '')).geom;
+  } catch { return; }
+  const isRoom = (p) => Array.isArray(p.path) && /^замір/i.test(String(p.path[0] || ''));
+  const panels = g && Array.isArray(g.panels) ? g.panels.filter(isRoom) : [];
+  if (!panels.length) return;
+  // Чи є в .dae хоч одна сітка під «Замір…»
+  const hasMesh = (n) => !!n.getMesh() || n.listChildren().some(hasMesh);
+  if (target.getRoot().listNodes().some((n) => /^замір/i.test(n.getName()) && hasMesh(n))) return;
+  const r = geomToDocument({ panels, boxes: [] }, textureMap(path.resolve('.cache', 'texmap.json')));
+  const scene = target.getRoot().getDefaultScene() || target.getRoot().listScenes()[0];
+  mergeDocuments(target, r.doc);
+  for (const s of target.getRoot().listScenes()) {
+    if (s === scene) continue;
+    for (const n of s.listChildren()) scene.addChild(n);
+    s.dispose();
+  }
+  // Буфери з двох документів — в один (GLB тримає лише один)
+  const buffers = target.getRoot().listBuffers();
+  for (const acc of target.getRoot().listAccessors()) acc.setBuffer(buffers[0]);
+  for (const b of buffers.slice(1)) b.dispose();
+  console.log(`   стіни з геометрії скрипта (у .dae «Заміри» порожні — приховані в БАЗИСі): ${r.panels}`);
 }
 
 const root = doc.getRoot();
