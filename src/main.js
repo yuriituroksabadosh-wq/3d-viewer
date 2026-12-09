@@ -172,9 +172,9 @@ async function main() {
 
   // Термін дії пропозиції минув — модель не показуємо, менеджеру сигнал «клієнт повернувся»
   const expiry = SHOT ? null : await expiryOf(name);
-  // Якщо менеджер увімкнув підтвердження проєкту — з клієнтом уже домовились, термін ціни не блокує
+  // Термін не блокує: менеджера (він ці пропозиції й створює) і проєкт з увімкненим підтвердженням
   const expiredRes = isExpired(expiry) ? await notify('expired', name, name, tg) : null;
-  if (isExpired(expiry) && !(expiredRes && expiredRes.confirm)) {
+  if (isExpired(expiry) && !(expiredRes && (expiredRes.confirm || expiredRes.manager))) {
     $('loader').classList.add('done');
     showError(`Термін дії цієї пропозиції минув ${uaDate(expiry)}. Ціни могли змінитися — напишіть менеджеру М3 @${MANAGER_TELEGRAM}, і ми оновимо пропозицію.`);
     $('title').textContent = 'Пропозиція завершилась';

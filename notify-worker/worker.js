@@ -355,7 +355,11 @@ async function onEvent(request, env) {
   if (data.event === 'expired' && conf) { log('expired-conf'); return ok('conf'); }
 
   // Свої відкриття (менеджер дивиться сам) — не повідомляємо і не рахуємо (підтвердження — пропускаємо, для перевірки)
-  if (u && String(u.id) === String(env.CHAT_ID) && !isConf) { log('own'); return ok('own'); }
+  // manager: true — лише за підписом Telegram: сторінка пускає менеджера в прострочені пропозиції
+  if (u && String(u.id) === String(env.CHAT_ID) && !isConf) {
+    log('own');
+    return json({ ok: true, client: 'own', manager: !!tgUser && String(tgUser.id) === String(env.CHAT_ID), confirm: confState(conf) }, cors(origin));
+  }
 
   // Клієнт уже відмовився від цього проєкту — доступу більше немає (сторінка покаже «Доступ закрито»)
   const closedKey = tgUser && env.M3 ? `closed:${model}:${tgUser.id}` : '';
