@@ -508,7 +508,9 @@ function findOpeners(parts) {
       const horizontal = near.length > 1 ? spreadU > spreadY : toEdgeY < toSide;
 
       const pivot = new THREE.Vector3();
-      pivot[T] = innerT;
+      // Вісь — на ЗОВНІШНЬОМУ куті фасаду: як справжня накладна петля, двері йдуть уперед і не виходять
+      // за край корпусу (з віссю на внутрішньому куті зовнішній кут заходив у сусідню стіну, №49)
+      pivot[T] = innerT + outSign * s[T];
       let axis;
       let maxDeg;
       const free = f.center.clone(); // точка на вільному краї — для перевірки напрямку
@@ -583,14 +585,15 @@ function findOpeners(parts) {
 
 /**
  * Двері не заходять в інший фасад чи плиту корпусу (кутові шафи): кут відкривання — до першого дотику.
- * Перевіряємо сітку точок фасаду, повертаючи його з кроком 2°; перешкоди — фасади й плити (тонкі, ≥100 мм у двох вимірах).
+ * Перевіряємо сітку точок фасаду, повертаючи його з кроком 2°; перешкоди — фасади, плити (тонкі, ≥100 мм у двох вимірах) і стіни.
  */
 function limitDoors(openers, parts) {
   const isSlab = (p) => {
     const d = [p.size.x, p.size.y, p.size.z].sort((a, b) => a - b);
     return d[0] <= 40 && d[1] >= 100;
   };
-  const obstacles = parts.filter((p) => p.key !== 'room' && (p.key === 'facade' || isSlab(p)));
+  // Стіни й підлога з «Замірів» — теж перешкода: двері біля стіни не заходять у неї (№49)
+  const obstacles = parts.filter((p) => (p.key === 'room' ? p.wall : p.key === 'facade' || isSlab(p)));
   const N = 5;
   for (const op of openers) {
     if (op.kind !== 'door') continue;
