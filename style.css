@@ -721,3 +721,9 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .confirm-check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--gold-2); }
 .order-sheet .btn:disabled { opacity: .45; }
 body.shot .confirmed-chip { display: none !important; }
+.remark-btn { height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid var(--gold-2); background: rgba(255,255,255,.92);
+  color: #5b4423; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.remark-btn[hidden] { display: none; }
+.remark-btn:active { transform: scale(0.97); }
+body.shot .remark-btn { display: none !important; }
+#confirm { white-space: nowrap; font-size: 14px; padding: 0 16px 0 12px; }

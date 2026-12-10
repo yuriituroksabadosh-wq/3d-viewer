@@ -195,3 +195,25 @@ for (let i = 0; i < 60 && !ok; i++) {
 }
 if (!ok) fail('Сайт не оновився за 5 хв. Перевірте інтернет і запустіть ще раз.');
 log(`Готово: ${slug}. Сайт оновлено.`);
+
+// ---- 7. Нова версія → воркеру: якщо модель чи КП змінились, підтвердження клієнта скидається,
+// а тим, хто вже натискав «Підтверджую»/«Є корективи», бот пише «проєкт оновлено» (з посиланням як у картці).
+// Старий воркер без /republished (404) чи без інтернету — публікацію не ламає.
+try {
+  const h = createHash('sha256');
+  const glb = path.join(ROOT, 'data', `${slug}.glb`);
+  if (fs.existsSync(glb)) h.update(fs.readFileSync(glb));
+  for (const k of fs.readdirSync(dir).filter((x) => /^кп.*[.]pdf$/i.test(x)).sort()) h.update(k).update(fs.readFileSync(path.join(dir, k)));
+  const ver = h.digest('hex').slice(0, 32);
+  let url = `https://t.me/m3_prodject_bot/view?startapp=${slug}`;
+  const keyFile = path.join(ROOT, 'keys', `${slug}.txt`);
+  const km = fs.existsSync(keyFile) && fs.existsSync(path.join(ROOT, 'data', `${slug}.kp.bin`)) && /kp=([A-Za-z0-9_-]{43})/.exec(fs.readFileSync(keyFile, 'utf8'));
+  if (km) url += `__${km[1]}`;
+  const key = fs.readFileSync(path.join(ROOT, 'keys', 'revoke.txt'), 'utf8').trim();
+  const r = await fetch(`${WORKER}/republished`, { method: 'POST', headers: { 'X-M3-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, ver, url }) });
+  const j = r.ok ? await r.json() : null;
+  if (j && j.reset) log(`Нова версія: підтвердження скинуто, клієнтам «оновлено» — ${j.sent}`);
+  else if (!r.ok) log(`Воркер не прийняв версію (${r.status}) — підтвердження не скинуто (задеплойте воркер)`);
+} catch (e) {
+  log('Версію воркеру не передано: ' + (e.message || e));
+}

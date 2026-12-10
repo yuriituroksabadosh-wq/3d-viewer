@@ -174,7 +174,7 @@ async function main() {
   const expiry = SHOT ? null : await expiryOf(name);
   // Термін не блокує: менеджера (він ці пропозиції й створює) і проєкт з увімкненим підтвердженням
   const expiredRes = isExpired(expiry) ? await notify('expired', name, name, tg) : null;
-  if (isExpired(expiry) && !(expiredRes && (expiredRes.confirm || expiredRes.manager))) {
+  if (isExpired(expiry) && !(expiredRes && ((expiredRes.confirm && expiredRes.confirm.state === 'done') || expiredRes.manager))) {
     $('loader').classList.add('done');
     showError(`Термін дії цієї пропозиції минув ${uaDate(expiry)}. Ціни могли змінитися — напишіть менеджеру М3 @${MANAGER_TELEGRAM}, і ми оновимо пропозицію.`);
     $('title').textContent = 'Пропозиція завершилась';
@@ -685,8 +685,7 @@ async function main() {
 
   // ---- «Замовити»: чат з менеджером у Telegram, повідомлення вже з назвою і номером ----
   if (MANAGER_TELEGRAM && !SHOT) {
-    const orderBtn = $('order');
-    orderBtn.hidden = false;
+    const orderBtn = $('order'); // «Замовити» більше не показуємо — замість неї «Підтверджую» / «Є корективи»
     orderBtn.innerHTML = ICONS.chat + '<span>Замовити</span>';
     // «Замовити». З міні-апки Telegram (iPhone) не пускає клієнта в особистий чат з людиною — перевірено
     // всіма способами. Тому заявка йде через бота: клієнт дозволяє боту писати, воркер шле менеджеру заявку,
@@ -798,24 +797,33 @@ async function main() {
     });
   }
 
-  // ---- «Підтверджую проєкт»: коли з клієнтом уже домовились, менеджер вмикає в боті «підтвердження 48».
-  // Тоді замість «Замовити»/«відмовитись» — кнопка підтвердження (з галочкою «усе перевірив») або зауваження.
+  // ---- Дві кнопки замість «Замовити»: «Підтверджую проєкт і КП» та «Є корективи» (+ дрібне «відмовитись»).
+  // Стан — з воркера (KV conf:<модель>): підтверджено → лише позначка; корективи → позначка, але підтвердити можна;
+  // нова версія (перепублікація) скидає стан і показує «Оновлено».
+  const uaDay = (t) => new Date(t).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
   const showConfirm = (c) => {
-    if (!c) return;
-    for (const id of ['order', 'decline', 'valid']) $(id).hidden = true;
+    if (SHOT) return;
+    c = c || {};
+    $('order').hidden = true;
     const btn = $('confirm');
+    const rem = $('remark');
     const chip = $('confirmed');
     if (c.state === 'done') {
+      for (const id of ['decline', 'valid', 'remark']) $(id).hidden = true;
       btn.hidden = true;
-      chip.innerHTML = ICONS.check + `<span>Проєкт підтверджено${c.at ? ` ${new Date(c.at).toLocaleDateString('uk-UA')}` : ''}</span>`;
+      chip.innerHTML = ICONS.check + `<span>Проєкт підтверджено${c.at ? ` ${uaDay(c.at)}` : ''}</span>`;
       chip.hidden = false;
       return;
     }
-    chip.hidden = true;
     btn.hidden = false;
-    btn.innerHTML = ICONS.check + '<span>Підтверджую проєкт</span>';
+    rem.hidden = false;
+    btn.innerHTML = ICONS.check + `<span>Підтверджую проєкт${openKp ? ' і КП' : ''}</span>`;
+    const note = c.state === 'remark' ? `Корективи надіслано${c.at ? ` ${uaDay(c.at)}` : ''}` : c.updated ? `Проєкт оновлено ${uaDay(c.updated)}` : '';
+    chip.hidden = !note;
+    if (note) chip.innerHTML = `<span>${note}</span>`;
   };
   if (!SHOT) {
+    showConfirm(null); // кнопки — одразу, стан підтягнеться з воркера
     const btnOf = (label, fn, main) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -824,22 +832,17 @@ async function main() {
       b.addEventListener('click', fn);
       return b;
     };
+    // Дозвіл боту писати — щоб клієнт отримав відповідь у чаті (і «проєкт оновлено» після правок)
     const writeOk = () => new Promise((resolve) => {
       try {
         if (inTelegram && tg.requestWriteAccess && (!tg.isVersionAtLeast || tg.isVersionAtLeast('6.9'))) { tg.requestWriteAccess(() => resolve()); return; }
       } catch { /* нижче */ }
       resolve();
     });
-    $('confirm').addEventListener('click', () => {
+    const sheet = (title, build) => {
       const body = document.createElement('div');
       body.className = 'order-sheet confirm-sheet';
       const msg = document.createElement('p');
-      msg.innerHTML = 'Перегляньте, будь ласка, ще раз: <b>розміри, матеріали й кольори, фурнітуру, наповнення</b>. За цим проєктом ми виготовимо меблі.';
-      const label = document.createElement('label');
-      label.className = 'confirm-check';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      label.append(box, document.createTextNode(' Я переглянув(-ла) проєкт, з усім згоден(-на)'));
       let close = () => {};
       const finish = (html, ok) => {
         body.replaceChildren(msg);
@@ -849,40 +852,52 @@ async function main() {
           close();
         }, true));
       };
+      const lock = () => body.querySelectorAll('button, input, textarea').forEach((x) => { x.disabled = true; });
+      body.append(msg);
+      build({ body, msg, finish, lock });
+      close = openSheet(title, body);
+    };
+    const failMsg = `Не вдалося надіслати. Напишіть, будь ласка, менеджеру @${MANAGER_TELEGRAM}.`;
+
+    $('confirm').addEventListener('click', () => sheet('Підтвердження проєкту', ({ body, msg, finish, lock }) => {
+      msg.innerHTML = `Перегляньте, будь ласка, ще раз: <b>розміри, матеріали й кольори, фурнітуру, наповнення${openKp ? ', ціну в КП' : ''}</b>. За цим проєктом ми виготовимо меблі.`;
+      const label = document.createElement('label');
+      label.className = 'confirm-check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      label.append(box, document.createTextNode(` Я переглянув(-ла) проєкт${openKp ? ' і КП' : ''}, з усім згоден(-на)`));
       const go = btnOf('Підтверджую', async () => {
-        body.querySelectorAll('button, input, textarea').forEach((b) => { b.disabled = true; });
-        await writeOk(); // щоб бот надіслав клієнту підтвердження в чат
+        lock();
+        await writeOk();
         const res = await notify('confirm', name, $('title').textContent, tg);
         if (res && res.confirm) showConfirm(res.confirm);
-        if (res && res.ok) finish('✅ <b>Дякуємо! Проєкт підтверджено.</b><br><br>Беремо його в роботу — менеджер напише вам про наступні кроки.', true);
-        else finish(`Не вдалося надіслати підтвердження. Напишіть, будь ласка, менеджеру @${MANAGER_TELEGRAM}.`, false);
+        if (res && res.ok) finish('✅ <b>Дякуємо! Проєкт підтверджено.</b><br><br>Менеджер зв\'яжеться з вами щодо договору та передоплати — після неї запускаємо виробництво.', true);
+        else finish(failMsg, false);
       }, true);
       go.disabled = true;
       box.addEventListener('change', () => { go.disabled = !box.checked; });
-      // Зауваження: «є нюанси» — текстом менеджеру, проєкт лишається непідтвердженим
-      const remark = btnOf('Є зауваження', () => {
-        remark.hidden = true;
-        const t = document.createElement('textarea');
-        t.className = 'reason-text';
-        t.rows = 4;
-        t.maxLength = 1500;
-        t.placeholder = 'Що змінити? Напишіть усе, що помітили…';
-        const send = btnOf('Надіслати зауваження', async () => {
-          const text = t.value.trim();
-          if (!text) return;
-          body.querySelectorAll('button, input, textarea').forEach((b) => { b.disabled = true; });
-          await writeOk();
-          const res = await notify('remark', name, $('title').textContent, tg, text);
-          if (res && res.ok) finish('✏️ <b>Зауваження передано менеджеру.</b><br><br>Після правок ми оновимо 3D-модель — переглянете й підтвердите за тим самим посиланням.', true);
-          else finish(`Не вдалося надіслати. Напишіть, будь ласка, менеджеру @${MANAGER_TELEGRAM}.`, false);
-        });
-        body.append(t, send);
-        t.focus();
-      });
-      body.append(msg, label, go, remark);
-      close = openSheet('Підтвердження проєкту', body);
-    });
-    openRes.then((r) => showConfirm(r && r.confirm));
+      body.append(label, go);
+    }));
+
+    // «Є корективи»: одна кнопка — менеджер зв'яжеться (чат/телефон); коментар не обов'язковий
+    $('remark').addEventListener('click', () => sheet('Є корективи', ({ body, msg, finish, lock }) => {
+      msg.textContent = 'Менеджер зв\'яжеться з вами, і ми обговоримо зміни в чаті чи телефоном. Після правок надішлемо оновлений проєкт.';
+      const t = document.createElement('textarea');
+      t.className = 'reason-text';
+      t.rows = 2;
+      t.maxLength = 500;
+      t.placeholder = 'Коротко, що змінити (не обов\'язково)';
+      const send = btnOf('Повідомити менеджера', async () => {
+        lock();
+        await writeOk();
+        const res = await notify('remark', name, $('title').textContent, tg, t.value.trim());
+        if (res && res.confirm) showConfirm(res.confirm);
+        if (res && res.ok) finish('✏️ <b>Передали менеджеру.</b><br><br>Він зв\'яжеться з вами найближчим часом. Оновлений проєкт відкриється за цим самим посиланням.', true);
+        else finish(failMsg, false);
+      }, true);
+      body.append(t, send);
+    }));
+    openRes.then((r) => { if (r) showConfirm(r.confirm); });
   }
 
   // ---- Меню в шапці ----

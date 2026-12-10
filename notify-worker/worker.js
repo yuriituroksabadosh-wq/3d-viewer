@@ -35,14 +35,53 @@ const EVENTS = {
   decline: '❌ Відмовився від проєкту',
   expired: '⌛ Відкрили прострочену пропозицію — клієнт повернувся!',
   confirm: '✅ ПРОЄКТ ПІДТВЕРДЖЕНО клієнтом',
-  remark: '✏️ Зауваження до проєкту',
+  remark: '✏️ Клієнт хоче внести КОРЕКТИВИ — зв\'яжись',
 };
-// Підтвердження проєкту (кнопка «Підтверджую» в 3D-перегляді): менеджер вмикає командою «підтвердження 48»,
-// стан у KV conf:<модель> = { on, at, done: { at, uid, name, signed }, history: [...] }
+// Підтвердження проєкту: у 3D-перегляді завжди дві кнопки — «Підтверджую проєкт і КП» та «Є корективи».
+// Стан у KV conf:<модель> = { ver, updated, done?: {at, uid, name, signed, ver}, remark?: {at, uid, name, note},
+//   uids: [перевірені Telegram id, хто натискав — їм бот пише «проєкт оновлено»], history: [...] }.
+// Версія — pubver:<модель> (хеш моделі й КП, пише publish-order через /republished); нова версія скидає стан.
 async function getConf(env, model) {
   return env.M3 ? JSON.parse((await env.M3.get(`conf:${model}`)) || 'null') : null;
 }
-const confState = (c) => (!c ? null : c.done ? { state: 'done', at: c.done.at } : { state: 'ask' });
+const confState = (c) => ({
+  state: c && c.done ? 'done' : c && c.remark ? 'remark' : null,
+  at: c ? (c.done || c.remark || {}).at || 0 : 0,
+  updated: (c && c.updated) || 0,
+});
+const VIEW_APP = 'https://t.me/m3_prodject_bot/view';
+
+/** Нова версія моделі/КП (publish-order): якщо змінилась — скинути підтвердження й написати клієнтам. */
+async function republished(request, env) {
+  if (!env.REVOKE_KEY || request.headers.get('X-M3-Key') !== env.REVOKE_KEY) return new Response('Forbidden', { status: 403 });
+  let d;
+  try { d = await request.json(); } catch { return new Response('Bad request', { status: 400 }); }
+  const slug = String(d.slug || '');
+  const ver = String(d.ver || '').slice(0, 64);
+  if (!/^[a-zA-Z0-9-]{1,64}$/.test(slug) || !ver) return new Response('Bad request', { status: 400 });
+  // Посилання для клієнта — лише на міні-застосунок цього бота (з ключем КП, як у картці)
+  const url = String(d.url || '').startsWith(`${VIEW_APP}?startapp=${slug}`) ? String(d.url).slice(0, 300) : `${VIEW_APP}?startapp=${slug}`;
+  const prev = await env.M3.get(`pubver:${slug}`);
+  await env.M3.put(`pubver:${slug}`, ver);
+  const c = await getConf(env, slug);
+  if (!c || prev === ver || (c.ver && c.ver === ver)) return json({ ok: true, reset: false });
+  const title = ((await getStat(env, slug)) || {}).title || slug;
+  const was = c.done ? 'підтверджено' : c.remark ? 'корективи' : '';
+  const next = { ver, updated: Date.now(), uids: c.uids || [], history: [...(c.history || []), ...(c.done ? [{ ...c.done, kind: 'done' }] : []), ...(c.remark ? [{ ...c.remark, kind: 'remark' }] : [])].slice(-20) };
+  await env.M3.put(`conf:${slug}`, JSON.stringify(next));
+  // Клієнтам, які вже натискали «Підтверджую»/«Є корективи» (дозволили боту писати)
+  let sent = 0;
+  for (const uid of next.uids) {
+    const r = await tgApi(env, 'sendMessage', {
+      chat_id: uid,
+      text: `🔄 Проєкт «${title}» оновлено.\n\nПерегляньте, будь ласка, нову версію і підтвердьте її — або напишіть, якщо ще щось змінити.`,
+      reply_markup: { inline_keyboard: [[{ text: 'Відкрити оновлений проєкт', url }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] },
+    });
+    if (r.ok) { sent++; await rememberMsg(env, slug, uid, r.result.message_id); }
+  }
+  await toManager(env, `🔄 <b>${esc(title)}</b> — нова версія, підтвердження скинуто${was ? ` (було: ${was})` : ''}.\nКлієнтам «оновлено» надіслано: ${sent} з ${next.uids.length}.`, true);
+  return json({ ok: true, reset: true, sent });
+}
 const managerBtn = { inline_keyboard: [[{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 // Конструктор кухні (міні-застосунок): клієнт збирає кухню з модулів і бачить орієнтовну ціну
 const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.html';
@@ -158,12 +197,12 @@ const statText = (model, s) => [
   `📊 <b>${esc(s.title || model)}</b>`,
   `Відкриття: ${s.opens} · КП: ${s.kp} · людей: ${s.viewers.length || '?'}`,
   `Заявка: ${s.orders ? 'так ✅' : 'ні'}${s.declines ? ` · Відмова ❌ ${esc(s.reason || '')}` : ''}${s.expired ? ` · після терміну: ${s.expired}` : ''}`,
-  s.confirmed || s.remarks ? `Підтвердження: ${s.confirmed ? `✅ ${when(s.confirmed)}` : 'ні'}${s.remarks ? ` · зауважень: ${s.remarks}` : ''}` : '',
+  s.confirmed || s.remarks ? `Підтвердження: ${s.confirmed ? `✅ ${when(s.confirmed)}` : 'ні'}${s.remarks ? ` · корективи: ${s.remarks}` : ''}` : '',
   `Вперше: ${when(s.first)} · востаннє: ${when(s.last)}`,
 ].filter(Boolean).join('\n');
 
-/** Менеджер: «підтвердження 48» — увімкнути кнопку «Підтверджую» (або попросити підтвердити знову після правок),
- *  «підтвердження 48 вимк» — прибрати. Модель шукаємо за повною назвою або хвостом «-48» серед статистики. */
+/** Менеджер: «підтвердження 48» — скинути стан (підтвердження/корективи) вручну, клієнт знову бачить обидві кнопки;
+ *  «підтвердження 48 вимк» — стерти запис повністю. Модель — за повною назвою або хвостом «-48» серед статистики. */
 async function confCommand(env, q, off) {
   if (!env.M3) return 'KV не підключено.';
   const keys = (await env.M3.list({ prefix: 'stat:' })).keys.map((k) => k.name.slice(5));
@@ -175,14 +214,15 @@ async function confCommand(env, q, off) {
   const c = await getConf(env, model);
   const title = esc(((await getStat(env, model)) || {}).title || model);
   if (off) {
-    if (!c) return `Кнопки «Підтверджую» в «${title}» і так немає.`;
+    if (!c) return `У «${title}» ще ніхто нічого не підтверджував.`;
     await env.M3.delete(`conf:${model}`);
-    return `Кнопку «Підтверджую» в «${title}» прибрано. Знову «Замовити»/«відмовитись».`;
+    return `Запис підтвердження «${title}» стерто повністю.`;
   }
-  const prev = c && c.done ? `\n\nПопереднє підтвердження (${when(c.done.at)}, ${esc(c.done.name || 'клієнт')}) скинуто — клієнт має підтвердити знову.` : '';
-  const history = c ? [...(c.history || []), ...(c.done ? [c.done] : [])].slice(-10) : [];
-  await env.M3.put(`conf:${model}`, JSON.stringify({ on: true, at: Date.now(), history }));
-  return `✅ У «${title}» тепер замість «Замовити» — кнопка <b>«Підтверджую проєкт»</b>. Клієнт відкриває те саме посилання.${prev}\n\nПрибрати: «підтвердження ${esc(q)} вимк».`;
+  if (!c || (!c.done && !c.remark)) return `У «${title}» скидати нічого — клієнт ще не підтверджував і не просив корективів.`;
+  const was = c.done ? `підтвердження (${when(c.done.at)}, ${esc(c.done.name || 'клієнт')})` : `корективи (${when(c.remark.at)})`;
+  const history = [...(c.history || []), ...(c.done ? [{ ...c.done, kind: 'done' }] : []), ...(c.remark ? [{ ...c.remark, kind: 'remark' }] : [])].slice(-20);
+  await env.M3.put(`conf:${model}`, JSON.stringify({ ver: c.ver, updated: c.updated, uids: c.uids || [], history }));
+  return `Скинуто ${was} у «${title}». Клієнт знову бачить «Підтверджую» і «Є корективи».\n\nПісля перепублікації моделі це відбувається само.`;
 }
 
 /** Щоденно: хто відкрив ≥3 дні тому і мовчить — нагадати менеджеру (один раз на модель). */
@@ -192,7 +232,7 @@ async function remindSilent(env) {
   for (const { name } of keys.keys) {
     const model = name.slice(5);
     const s = await getStat(env, model);
-    if (!s || s.reminded || s.orders || s.declines) continue;
+    if (!s || s.reminded || s.orders || s.declines || s.confirmed || s.remarks) continue;
     if (Date.now() - s.first < SILENT_DAYS * 86400e3) continue;
     if (await env.M3.get(`revoked:${model}`)) continue;
     const r = await toManager(env, [`🤔 <b>Клієнт мовчить</b> вже ${Math.floor((Date.now() - s.first) / 86400e3)} дн.`, statText(model, s), '', 'Час дзвонити!'].join('\n'));
@@ -346,13 +386,12 @@ async function onEvent(request, env) {
     : (data.user || null);
   const log = (result) => console.log(JSON.stringify({ event: data.event, model, v: clean(data.v, 20), p: clean(data.p, 30), tg: !!data.telegram, uid: u && u.id, signed: !!tgUser, result }));
   // Стан підтвердження проєкту — у кожній відповіді: сторінка показує «Підтверджую» або «Підтверджено»
-  const conf = await getConf(env, model);
+  let conf = await getConf(env, model);
   const ok = (client) => json({ ok: true, client, confirm: confState(conf) }, cors(origin));
   const isConf = data.event === 'confirm' || data.event === 'remark';
-  if (isConf && !conf) { log('no-confirm'); return json({ ok: false, confirm: null }, cors(origin)); }
-  if (data.event === 'confirm' && conf.done) { log('already'); return ok('already'); }
-  // Пропозиція прострочена, але підтвердження ввімкнене — сторінка відкриє модель далі, «⌛» менеджеру не шлемо
-  if (data.event === 'expired' && conf) { log('expired-conf'); return ok('conf'); }
+  if (data.event === 'confirm' && conf && conf.done) { log('already'); return ok('already'); }
+  // Проєкт підтверджено, а термін ціни минув — модель лишається відкритою, «⌛» менеджеру не шлемо
+  if (data.event === 'expired' && conf && conf.done) { log('expired-conf'); return ok('conf'); }
 
   // Свої відкриття (менеджер дивиться сам) — не повідомляємо і не рахуємо (підтвердження — пропускаємо, для перевірки)
   // manager: true — лише за підписом Telegram: сторінка пускає менеджера в прострочені пропозиції
@@ -381,7 +420,6 @@ async function onEvent(request, env) {
   const uid = u && /^[0-9]{1,15}$/.test(String(u.id)) ? String(u.id) : '';
   const reasonText = data.event === 'decline' ? clean(data.reason, 300)
     : data.event === 'remark' ? String(data.reason ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 1500) : '';
-  if (data.event === 'remark' && !reasonText) return json({ ok: false, confirm: confState(conf) }, cors(origin));
 
   const stat = await bumpStat(env, model, what === model ? '' : what, data.event, reasonText, uid);
   if (what === model && stat && stat.title) what = stat.title; // прострочена: назви на сторінці немає — беремо зі статистики
@@ -391,19 +429,24 @@ async function onEvent(request, env) {
   const whoLine = !u ? `невідомо (${data.telegram ? 'у Telegram' : 'у браузері'})`
     : [uid ? `<a href="tg://user?id=${uid}">${uname || 'клієнт'}</a>` : uname, unick].filter(Boolean).join(' ');
   const reason = !reasonText ? ''
-    : data.event === 'remark' ? `\n${esc(reasonText)}\n\nПісля правок — перепублікуй і напиши боту «підтвердження ${esc(model)}», щоб клієнт підтвердив знову.`
+    : data.event === 'remark' ? `${reasonText ? `Пише: ${esc(reasonText)}\n` : ''}\nПісля правок перепублікуй модель — клієнт отримає «проєкт оновлено» і знову побачить кнопки.`
       : `Причина: ${reasonText}`;
   const counts = stat && data.event !== 'open' && !isConf ? `👀 ${stat.opens} · 📄 ${stat.kp}` : '';
 
   // Підтвердження: записуємо хто й коли (особа точна лише з підписаних Telegram даних)
+  // Підтвердження / корективи: хто й коли (особа точна лише з підписаних Telegram даних), до якої версії
   let confirmedAt = 0;
-  if (data.event === 'confirm' && env.M3) {
+  if (isConf && env.M3) {
     confirmedAt = Date.now();
-    conf.done = { at: confirmedAt, uid, name: [uname, unick].filter(Boolean).join(' '), signed: !!tgUser };
+    if (!conf) conf = { ver: (await env.M3.get(`pubver:${model}`)) || '', updated: 0, uids: [], history: [] };
+    const rec = { at: confirmedAt, uid, name: [uname, unick].filter(Boolean).join(' '), signed: !!tgUser, ver: conf.ver || '' };
+    if (data.event === 'confirm') { conf.done = rec; delete conf.remark; } else conf.remark = { ...rec, note: reasonText };
+    if (tgUser && uid && !conf.uids.includes(uid)) conf.uids = [...conf.uids, uid].slice(-10);
     await env.M3.put(`conf:${model}`, JSON.stringify(conf));
   }
   const signedLine = data.event === 'confirm'
     ? (tgUser ? `Коли: ${when(confirmedAt)} · особу підтверджено Telegram` : `Коли: ${when(confirmedAt)} · ⚠️ з браузера, не з Telegram — особа не підтверджена`)
+      + (conf && conf.updated ? ` · версія від ${when(conf.updated)}` : '')
     : '';
 
   // Клікабельне ім'я Telegram приймає не для кожного клієнта — тоді шлемо без посилання
@@ -417,9 +460,9 @@ async function onEvent(request, env) {
   // Клієнту в чат з ботом (лише перевіреному): після «Замовити», відмови «Дорого», підтвердження й зауважень
   let clientText = '';
   if (data.event === 'confirm') {
-    clientText = `✅ Ви підтвердили проєкт «${what}» (${when(confirmedAt)}).\n\nДякуємо! Беремо його в роботу — менеджер напише вам про наступні кроки.`;
+    clientText = `✅ Ви підтвердили проєкт «${what}» (${when(confirmedAt)}).\n\nДякуємо! Менеджер зв'яжеться з вами щодо договору та передоплати — після неї запускаємо виробництво.`;
   } else if (data.event === 'remark') {
-    clientText = `Ваші зауваження до проєкту «${what}» передано менеджеру.\n\nПісля правок ми оновимо 3D-модель, і ви зможете переглянути та підтвердити її за тим самим посиланням.`;
+    clientText = `Ми отримали, що у проєкті «${what}» потрібні корективи.\n\nМенеджер зв'яжеться з вами — обговоримо зміни в чаті чи телефоном. Після правок надішлемо оновлений проєкт.`;
   } else if (data.event === 'order') {
     clientText = `Дякуємо! Вашу заявку на «${what}» передано менеджеру.\n\nМенеджер напише вам найближчим часом. Або напишіть самі — натисніть кнопку нижче.`;
   } else if (data.event === 'decline' && reasonText === 'Дорого') {
@@ -972,6 +1015,7 @@ export default {
     const fm = FILE_RE.exec(path);
     if (fm) return files(request, env, fm[1], fm[2]);
     if (path === '/revoke' && request.method === 'POST') return revoke(request, env);
+    if (path === '/republished' && request.method === 'POST') return republished(request, env);
     if (path === '/tg' && request.method === 'POST') return onUpdate(request, env);
     if (path === '/drillkey' && request.method === 'POST') return drillKey(request, env);
     if (path === '/sheetpdf' && request.method === 'POST') return sheetPdf(request, env);
