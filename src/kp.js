@@ -38,9 +38,12 @@ export function unpackKp(buf) {
 }
 
 /** Підпис кнопки: «КП_45_кухня» → «Кухня» (без «КП» і номера замовлення); якщо нічого не лишилось — «Варіант 1»… */
-function label(name, i) {
+// «Договір_49» → «Договір»; єдиний КП поруч із договором → «КП»
+const isContract = (name) => /^договір/i.test(name);
+function label(name, i, kpCount) {
+  if (isContract(name)) return 'Договір';
   const s = name.replace(/^кп[\s_.№-]*(\d+[\s_.-]*)?/i, '').replace(/_+/g, ' ').trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : `Варіант ${i + 1}`;
+  return s ? s[0].toUpperCase() + s.slice(1) : kpCount === 1 ? 'КП' : `Варіант ${i + 1}`;
 }
 
 /** Чи є КП для моделі (файл існує і є ключ). Повертає функцію відкриття або null. */
@@ -139,7 +142,7 @@ export async function prepareKp(name) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'kp-tab';
-        b.textContent = label(d.name, i);
+        b.textContent = label(d.name, i, list.filter((x) => !isContract(x.name)).length);
         b.addEventListener('click', () => { if (i !== cur) show(i); });
         tabs.append(b);
       });

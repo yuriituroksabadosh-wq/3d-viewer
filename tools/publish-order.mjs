@@ -203,7 +203,7 @@ try {
   const h = createHash('sha256');
   const glb = path.join(ROOT, 'data', `${slug}.glb`);
   if (fs.existsSync(glb)) h.update(fs.readFileSync(glb));
-  for (const k of fs.readdirSync(dir).filter((x) => /^кп.*[.]pdf$/i.test(x)).sort()) h.update(k).update(fs.readFileSync(path.join(dir, k)));
+  for (const k of fs.readdirSync(dir).filter((x) => /^(кп.*[.]pdf|договір.*[.](pdf|docx))$/i.test(x)).sort()) h.update(k).update(fs.readFileSync(path.join(dir, k)));
   const ver = h.digest('hex').slice(0, 32);
   let url = `https://t.me/m3_prodject_bot/view?startapp=${slug}`;
   const keyFile = path.join(ROOT, 'keys', `${slug}.txt`);

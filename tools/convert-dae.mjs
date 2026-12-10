@@ -285,7 +285,36 @@ if (kpFiles.length) {
   // Якщо КП кілька — беремо всі (за назвою), клієнт перемикає їх кнопками
   kpFiles.sort((a, b) => a.localeCompare(b, 'uk', { numeric: true }));
   console.log('КП знайдено:', kpFiles.join(', '));
-  execFileSync(process.execPath, [path.resolve('tools', 'encrypt-kp.mjs'), ...kpFiles.map((f) => path.join(daeDir, f)), slug], { stdio: 'inherit' });
+  const docs = kpFiles.map((f) => path.join(daeDir, f));
+  const contract = contractPdf(daeDir);
+  if (contract) docs.push(contract);
+  execFileSync(process.execPath, [path.resolve('tools', 'encrypt-kp.mjs'), ...docs, slug], { stdio: 'inherit' });
 } else {
   console.log('КП у папці не знайдено (файл має починатися на «КП» і бути .pdf) — модель буде без КП');
+}
+
+/** Договір з папки замовлення — окремою вкладкою поруч із КП (тим самим ключем).
+ *  Договір*.docx (його заповнює кошторис) → PDF через Word у тимчасову папку; готовий Договір*.pdf — якщо він новіший. */
+function contractPdf(dir) {
+  const pick = (re) => fs.readdirSync(dir).filter((f) => re.test(f) && !f.startsWith('~$'))
+    .map((f) => ({ p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
+  const docx = pick(/^договір.*[.]docx$/i);
+  const pdf = pick(/^договір.*[.]pdf$/i);
+  if (pdf && (!docx || pdf.t >= docx.t)) { console.log('Договір:', path.basename(pdf.p)); return pdf.p; }
+  if (!docx) { console.log('Договору в папці немає (Договір_NN.docx) — КП без договору'); return null; }
+  const out = path.join(os.tmpdir(), path.basename(docx.p).replace(/[.]docx$/i, '.pdf'));
+  fs.rmSync(out, { force: true });
+  // Шляхи — через змінні середовища: кирилиця й пробіли не ламають команду
+  const ps = '$ErrorActionPreference="Stop"; $w = New-Object -ComObject Word.Application; $w.Visible = $false; $w.DisplayAlerts = 0; '
+    + 'try { $d = $w.Documents.Open($env:M3_IN, $false, $true); $d.ExportAsFixedFormat($env:M3_OUT, 17); $d.Close(0) } finally { $w.Quit() }';
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps],
+      { env: { ...process.env, M3_IN: docx.p, M3_OUT: out }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 120000 });
+  } catch (e) {
+    console.log('Договір: не вдалося зробити PDF через Word (' + String(e.stderr || e.message).trim().split(/\r?\n/)[0] + ') — КП без договору');
+    return null;
+  }
+  if (!fs.existsSync(out)) { console.log('Договір: Word не створив PDF — КП без договору'); return null; }
+  console.log('Договір:', path.basename(docx.p), '→ PDF');
+  return out;
 }
