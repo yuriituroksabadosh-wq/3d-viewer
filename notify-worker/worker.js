@@ -596,7 +596,7 @@ async function kitchenOrder(request, env) {
 // kphone:<цифри> — id (для «скинути +380…»).
 const FREE_CALCS = 2;
 const CALC_PRICE = 200;
-const SESSION_MS = 2 * 3600e3;
+const SESSION_MS = 3600e3; // 1 година
 const KPC = { ...KP, cost: KC };
 
 const kuGet = async (env, id) => ({ phone: '', used: 0, credits: 0, until: 0, ...JSON.parse((await env.M3.get(`ku:${id}`, { cacheTtl: 30 })) || '{}') });
@@ -797,7 +797,7 @@ async function onPayButton(env, cq) {
   if (act === 'ok') {
     sl.credits = (sl.credits || 0) + 1;
     await kuPut(env, id, u);
-    await tgApi(env, 'sendMessage', { chat_id: id, text: `Оплату підтверджено ✅\n\nВідкрийте конструктор і натисніть «Прорахувати» — ціна відкриється на 2 години, можна міняти ${pr.acc} й дивитися, як змінюється ціна.`, reply_markup: pr.btn() });
+    await tgApi(env, 'sendMessage', { chat_id: id, text: `Оплату підтверджено ✅\n\nВідкрийте конструктор і натисніть «Прорахувати» — ціна відкриється на 1 годину, можна міняти ${pr.acc} й дивитися, як змінюється ціна.`, reply_markup: pr.btn() });
     await mark('✅ Підтверджено — клієнту відкрито прорахунок');
     return answer('Підтверджено');
   }
