@@ -33,7 +33,7 @@ const CLIENT_COMMANDS = [
   { command: 'start', description: 'Головне меню' },
 ];
 await tg('setMyCommands', {
-  commands: [...CLIENT_COMMANDS, { command: 'stat', description: 'Статистика: /stat або /stat 46' }],
+  commands: [{ command: 'projects', description: '📦 3D-проєкти: /projects або /projects 49' }, ...CLIENT_COMMANDS, { command: 'stat', description: 'Статистика: /stat або /stat 46' }],
   scope: { type: 'chat', chat_id: chatId },
 });
 

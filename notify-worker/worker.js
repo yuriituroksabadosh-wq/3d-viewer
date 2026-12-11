@@ -61,6 +61,7 @@ async function republished(request, env) {
   if (!/^[a-zA-Z0-9-]{1,64}$/.test(slug) || !ver) return new Response('Bad request', { status: 400 });
   // Посилання для клієнта — лише на міні-застосунок цього бота (з ключем КП, як у картці)
   const url = String(d.url || '').startsWith(`${VIEW_APP}?startapp=${slug}`) ? String(d.url).slice(0, 300) : `${VIEW_APP}?startapp=${slug}`;
+  await savePub(env, slug, url, d);
   const prev = await env.M3.get(`pubver:${slug}`);
   await env.M3.put(`pubver:${slug}`, ver);
   const c = await getConf(env, slug);
@@ -82,6 +83,58 @@ async function republished(request, env) {
   await toManager(env, `🔄 <b>${esc(title)}</b> — нова версія, підтвердження скинуто${was ? ` (було: ${was})` : ''}.\nКлієнтам «оновлено» надіслано: ${sent} з ${next.uids.length}.`, true);
   return json({ ok: true, reset: true, sent });
 }
+// ---------- Список опублікованих 3D-проєктів (лише менеджеру в боті) ----------
+// pub:<модель> = { url (посилання як у картці, з ключем КП), title, client (назва папки замовлення), num, at }.
+// Пише publish-order (через /republished) і tools/sync-projects.mjs (/register — лише запис, без скидання підтверджень).
+async function savePub(env, slug, url, d) {
+  if (!env.M3) return;
+  const old = JSON.parse((await env.M3.get(`pub:${slug}`)) || 'null') || {};
+  const rec = {
+    url,
+    title: clean(d.title, 80) || old.title || '',
+    client: clean(d.client, 80) || old.client || '',
+    num: clean(d.num, 10) || old.num || ((/-([0-9]+)(?:-test)?$/.exec(slug) || [])[1] || ''),
+    at: Number(d.at) > 0 ? Number(d.at) : Date.now(),
+  };
+  await env.M3.put(`pub:${slug}`, JSON.stringify(rec));
+}
+async function register(request, env) {
+  if (!env.REVOKE_KEY || request.headers.get('X-M3-Key') !== env.REVOKE_KEY) return new Response('Forbidden', { status: 403 });
+  let d;
+  try { d = await request.json(); } catch { return new Response('Bad request', { status: 400 }); }
+  const slug = String(d.slug || '');
+  if (!/^[a-zA-Z0-9-]{1,64}$/.test(slug)) return new Response('Bad request', { status: 400 });
+  const url = String(d.url || '').startsWith(`${VIEW_APP}?startapp=${slug}`) ? String(d.url).slice(0, 300) : `${VIEW_APP}?startapp=${slug}`;
+  await savePub(env, slug, url, d);
+  return json({ ok: true });
+}
+/** Менеджер: «проєкти» — останні 15; «проєкти 49» чи просто «49» — за номером замовлення; «проєкти оля» — за назвою/клієнтом. */
+async function projectsReply(env, q) {
+  if (!env.M3) return { text: 'KV не підключено.' };
+  const keys = (await env.M3.list({ prefix: 'pub:' })).keys.map((k) => k.name.slice(4));
+  const revoked = new Set((await env.M3.list({ prefix: 'revoked:' })).keys.map((k) => k.name.slice(8)));
+  let all = (await Promise.all(keys.filter((k) => !revoked.has(k)).map(async (k) => {
+    const p = JSON.parse((await env.M3.get(`pub:${k}`)) || 'null');
+    if (!p) return null;
+    const s = await getStat(env, k);
+    return { slug: k, ...p, title: p.title || ((s && s.title) || k).replace(/^№?\s*[0-9]+\s*·\s*/, '') };
+  }))).filter(Boolean);
+  q = String(q || '').trim().toLowerCase();
+  if (q) {
+    all = /^[0-9]+$/.test(q)
+      ? all.filter((p) => p.num === q || p.slug.endsWith(`-${q}`))
+      : all.filter((p) => `${p.slug} ${p.title} ${p.client}`.toLowerCase().includes(q));
+  }
+  all.sort((a, b) => (Number(b.num) || 0) - (Number(a.num) || 0) || b.at - a.at);
+  if (!all.length) return { text: q ? `Проєктів за «${esc(q)}» немає.` : 'Опублікованих проєктів поки немає (або ще не синхронізовано: node tools/sync-projects.mjs).' };
+  const shown = all.slice(0, 15);
+  const line = (p) => `${p.num ? `<b>№${esc(p.num)}</b> · ` : ''}${esc(p.title)}${p.client ? ` · ${esc(p.client)}` : ''} · ${when(p.at)}`;
+  return {
+    text: `📦 <b>3D-проєкти</b>${q ? ` за «${esc(q)}»` : ''} (${all.length}${all.length > shown.length ? `, показано ${shown.length}` : ''}):\n\n${shown.map(line).join('\n')}\n\nПошук: «проєкти 49» або «проєкти оля».`,
+    extra: { reply_markup: { inline_keyboard: shown.map((p) => [{ text: `${p.num ? `№${p.num} · ` : ''}${p.title}`.slice(0, 60), url: p.url }]) } },
+  };
+}
+
 const managerBtn = { inline_keyboard: [[{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] };
 // Конструктор кухні (міні-застосунок): клієнт збирає кухню з модулів і бачить орієнтовну ціну
 const KITCHEN_URL = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/kitchen.html';
@@ -99,9 +152,10 @@ const BTN_CALC = '🧮 Прорахунок кухні';
 const BTN_MANAGER = '✉️ Написати менеджеру';
 const BTN_WARDROBE = '🚪 Конструктор шафи';
 const BTN_CABINET = '🗄 Тумби і комоди';
+const BTN_PROJECTS = '📦 3D-проєкти'; // лише в меню менеджера
 const mainKb = { keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true };
-// Меню менеджера/розробника (CHAT_ID): поки те саме, що й у клієнтів (сюди — конструктори в тесті)
-const devKb = () => ({ keyboard: [[{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
+// Меню менеджера/розробника (CHAT_ID): як у клієнтів + «3D-проєкти» (список усіх опублікованих моделей)
+const devKb = () => ({ keyboard: [[{ text: BTN_PROJECTS }], [{ text: BTN_CALC }], [{ text: BTN_WARDROBE }], [{ text: BTN_CABINET }], [{ text: BTN_MANAGER }]], resize_keyboard: true, is_persistent: true });
 const startBtns = () => ({ inline_keyboard: [[{ text: '🧮 Порахувати кухню', web_app: { url: kUrl() } }], [{ text: '✉️ Написати менеджеру', url: `https://t.me/${MANAGER}` }]] });
 
 const cors = (origin) => ({
@@ -289,6 +343,14 @@ async function onUpdate(request, env) {
     if (/^\/?(шафа|wardrobe)$/i.test(text)) { await reply('Конструктор шафи:', { reply_markup: wardrobeBtn() }); await reply('Кнопка шафи є й у меню внизу — і в тебе, і в клієнтів.', { reply_markup: devKb() }); return new Response('ok'); }
     if (text === BTN_CABINET) { await reply('Тисни — відкриється з ціною:', { reply_markup: cabinetBtn() }); return new Response('ok'); }
     if (/^\/?(тумби|тумба|комод|cabinet)$/i.test(text)) { await reply('Конструктор тумб і комодів:', { reply_markup: cabinetBtn() }); await reply('Кнопка тумб є й у меню внизу — і в тебе, і в клієнтів.', { reply_markup: devKb() }); return new Response('ok'); }
+    // «3D-проєкти» (кнопка), «проєкти [пошук]», або просто номер «49» / «№49»
+    const pjCmd = /^\/?(?:проєкти|проекти|projects|3д|3d)(?:@\w+)?\s*(.*)$/i.exec(text);
+    const pjNum = /^№?\s*([0-9]{1,5})$/.exec(text);
+    if (text === BTN_PROJECTS || pjCmd || pjNum) {
+      const r = await projectsReply(env, text === BTN_PROJECTS ? '' : pjCmd ? pjCmd[1] : pjNum[1]);
+      await reply(r.text, r.extra || {});
+      return new Response('ok');
+    }
     if (/^\/?(безкоштовно|free)$/i.test(text)) { await reply(await toggleFreeDay(env)); return new Response('ok'); }
     const dr = /^\/?(сьогодні|вчора|today|yesterday)$/i.exec(text);
     if (dr) { await reply(await dayReport(env, kyivDay(Date.now() - (/вчора|yesterday/i.test(dr[1]) ? 86400e3 : 0)))); return new Response('ok'); }
@@ -319,10 +381,10 @@ async function onUpdate(request, env) {
     if (/^\/?(kitchen|кухня|конструктор)$/i.test(text)) { await reply('Конструктор кухні:', { reply_markup: kitchenBtn() }); await reply('Кнопка кухні є й у меню внизу — вона присилає кнопку з ціною.', { reply_markup: devKb() }); return new Response('ok'); }
     // Менеджеру — те саме меню, що й клієнту (перевірити, як бачить клієнт): постійні кнопки під полем вводу
     if (/^\/start\b/i.test(text) || text === BTN_MANAGER) {
-      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи», «Тумби і комоди» й «Написати менеджеру».', { reply_markup: devKb() });
+      await reply('Меню внизу, під полем вводу: клієнт бачить «Прорахунок кухні», «Конструктор шафи», «Тумби і комоди» й «Написати менеджеру». Кнопка «📦 3D-проєкти» — лише у тебе.', { reply_markup: devKb() });
       return new Response('ok');
     }
-    await reply('Команди:\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня, шафа, тумби)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи\n• <b>тумби</b> — кнопка конструктора тумб і комодів', { reply_markup: startBtns() });
+    await reply('Команди:\n• <b>проєкти</b> — усі опубліковані 3D-моделі з посиланнями (або кнопка «📦 3D-проєкти»); <b>проєкти 49</b> чи просто <b>49</b> — за номером, <b>проєкти оля</b> — за назвою/клієнтом\n• <b>стат</b> — останні 10 проєктів\n• <b>стат 46</b> — детально по замовленню №46\n• <b>кухня</b> — кнопка конструктора кухні\n• <b>скинути</b> — ваші ліміти прорахунків (кухня, шафа, тумби)\n• <b>скинути +380…</b> — ліміти клієнта\n• <b>безліміт +380…</b> — без ліміту для тестів (ще раз — вимкнути)\n• <b>сьогодні</b> / <b>вчора</b> — скільки заходили в конструктор кухні (підсумок і так приходить о 21:00)\n• <b>безкоштовно</b> — до кінця дня прорахунки всім без оплати (ще раз — вимкнути)\n• <b>шафа</b> — кнопка конструктора шафи\n• <b>тумби</b> — кнопка конструктора тумб і комодів', { reply_markup: startBtns() });
     return new Response('ok');
   }
 
@@ -1016,6 +1078,7 @@ export default {
     if (fm) return files(request, env, fm[1], fm[2]);
     if (path === '/revoke' && request.method === 'POST') return revoke(request, env);
     if (path === '/republished' && request.method === 'POST') return republished(request, env);
+    if (path === '/register' && request.method === 'POST') return register(request, env);
     if (path === '/tg' && request.method === 'POST') return onUpdate(request, env);
     if (path === '/drillkey' && request.method === 'POST') return drillKey(request, env);
     if (path === '/sheetpdf' && request.method === 'POST') return sheetPdf(request, env);

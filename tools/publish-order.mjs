@@ -143,6 +143,13 @@ if (staged) {
 }
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+// Для списку «📦 3D-проєкти» в боті менеджера: назва виробу, номер і клієнт (назва папки замовлення без номера)
+function projectInfo() {
+  let folder = path.basename(path.resolve(dir));
+  if (!/^[0-9]+[.]/.test(folder)) folder = path.basename(path.dirname(path.resolve(dir))); // підпапка «Шафа» → «50.Ірина Халатюк»
+  const client = folder.replace(/^[0-9]+[.\s]*/, '').trim();
+  return { title: meta.name || '', client, num };
+}
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
 // ---- 5. Прев'ю — локально, одразу (не чекаючи GitHub): тимчасовий сервер Vite на цьому комп'ютері ----
@@ -210,7 +217,7 @@ try {
   const km = fs.existsSync(keyFile) && fs.existsSync(path.join(ROOT, 'data', `${slug}.kp.bin`)) && /kp=([A-Za-z0-9_-]{43})/.exec(fs.readFileSync(keyFile, 'utf8'));
   if (km) url += `__${km[1]}`;
   const key = fs.readFileSync(path.join(ROOT, 'keys', 'revoke.txt'), 'utf8').trim();
-  const r = await fetch(`${WORKER}/republished`, { method: 'POST', headers: { 'X-M3-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, ver, url }) });
+  const r = await fetch(`${WORKER}/republished`, { method: 'POST', headers: { 'X-M3-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug, ver, url, ...projectInfo() }) });
   const j = r.ok ? await r.json() : null;
   if (j && j.reset) log(`Нова версія: підтвердження скинуто, клієнтам «оновлено» — ${j.sent}`);
   else if (!r.ok) log(`Воркер не прийняв версію (${r.status}) — підтвердження не скинуто (задеплойте воркер)`);

@@ -188,6 +188,11 @@ async function main() {
   const closedKey = `m3-closed-${name}`;
   let closedHere = false;
   try { closedHere = !!localStorage.getItem(closedKey); } catch { /* без сховища */ }
+  // Менеджер (за підписом Telegram) — свої проєкти не закриваються: знімаємо стару позначку й відкриваємо
+  if (closedHere && !SHOT && tg && tg.initData) {
+    const r = await notify('open', name, '', tg);
+    if (r && r.manager) { try { localStorage.removeItem(closedKey); } catch { /* немає */ } closedHere = false; }
+  }
   if (closedHere && !SHOT) {
     $('loader').classList.add('done');
     showError(`Ви відмовилися від цього проєкту, тож доступ до 3D-моделі закрито. Якщо передумали — напишіть менеджеру @${MANAGER_TELEGRAM}.`);
@@ -761,8 +766,10 @@ async function main() {
         if (reason === 'Дорого') await askWrite();
         const res = await notify('decline', name, $('title').textContent, tg, reason);
         // Після відмови доступ до моделі закривається (на цьому пристрої — одразу, в Telegram — і з інших)
+        // Менеджер тисне «Відмовитись» на своєму проєкті (перевірка) — нічого не закриваємо
+        const own = !!(res && (res.client === 'own' || res.manager));
         const closeAccess = () => { try { localStorage.setItem(closedKey, '1'); } catch { /* немає */ } };
-        if (res && res.ok) closeAccess();
+        if (res && res.ok && !own) closeAccess();
         body.replaceChildren(msg);
         if (res && res.client === 'sent') {
           msg.innerHTML = 'Розуміємо! Ми можемо підібрати <b>дешевші матеріали чи фурнітуру</b> — вигляд майже не зміниться.<br><br>У чаті з ботом М3 вже є повідомлення з кнопкою «Написати менеджеру».';
@@ -776,7 +783,7 @@ async function main() {
           : reason === 'Дорого'
             ? `Розуміємо! Ми можемо підібрати дешевші матеріали чи фурнітуру — вигляд майже не зміниться. Напишіть менеджеру @${MANAGER_TELEGRAM}, і ми порахуємо варіант.`
             : 'Дякуємо, що переглянули проєкт! Якщо передумаєте — ми на зв\'язку.';
-        body.append(sheetBtn('Закрити', () => { close(); if (res && res.ok) location.reload(); }, true));
+        body.append(sheetBtn('Закрити', () => { close(); if (res && res.ok && !own) location.reload(); }, true));
       };
       for (const r of ['Дорого', 'Обрали іншого виконавця', 'Повернемось пізніше']) {
         const b = sheetBtn(r, () => send(r));
