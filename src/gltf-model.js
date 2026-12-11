@@ -541,6 +541,27 @@ function findOpeners(parts) {
     openers.push({ kind: 'drawer', dir: out, slide: Math.max(150, depth * 0.75), facade: f, parts: [f, ...box, ...hs] });
     box.concat(hs).forEach((p) => used.add(p));
   }
+  // Профільний фасад у БАЗИСі — дві деталі: рамка-профіль («Траектория…», на ній петлі й ручка) і наповнення
+  // («Выталкивание…» — дзеркало/скло). Наповнення без власних петель їде разом із рамкою, в якій сидить.
+  const moving = new Set(openers.flatMap((op) => op.parts));
+  for (const f of facadesList) {
+    if (moving.has(f)) continue;
+    let best = null;
+    let bestV = 0;
+    for (const op of openers) {
+      const fb = op.facade.box;
+      const fs = op.facade.size;
+      const t = fs.x <= fs.y && fs.x <= fs.z ? 0 : fs.z <= fs.y ? 2 : 1;
+      if (t === 1 || f.size[AX[t]] > fs[AX[t]]) continue; // наповнення не товще за рамку
+      const U = AX[t === 0 ? 2 : 0], T = AX[t];
+      const c = f.center;
+      if (c[U] < fb.min[U] || c[U] > fb.max[U] || c.y < fb.min.y || c.y > fb.max.y) continue;
+      if (Math.abs(c[T] - op.facade.center[T]) > fs[T] / 2 + 30) continue;
+      const v = overlap(f.box, fb.clone().expandByScalar(30));
+      if (v > bestV) { bestV = v; best = op; }
+    }
+    if (best) { best.parts.push(f); moving.add(f); }
+  }
   // Внутрішні шухляди (за дверима, без власного фасаду): висуваються в бік дверей, відкриваючи їх
   for (const g of drawerGroups.values()) {
     const free = g.parts.filter((p) => !used.has(p));
