@@ -1066,7 +1066,8 @@ export async function loadGltfModel(buffer, title) {
   let stripName = '';
   for (const rec of meshes) {
     const n = [].concat(rec.original).map((m) => (m && m.name) || '').join(' ');
-    if (/led|світлодіод|светодиод/i.test(n) && /стрічк|лент|strip|smd/i.test(n)) { rec.led = 'strip'; stripName = stripName || n; }
+    // Неон («LED NEON», матеріал «Neon-стрічка …») — теж стрічка
+    if (/neon|неон/i.test(n) || (/led|світлодіод|светодиод/i.test(n) && /стрічк|лент|strip|smd/i.test(n))) { rec.led = 'strip'; stripName = stripName || n; }
     else if (/розсіюв|рассеив|лінза|линза|diffus/i.test(n)) rec.led = 'lens';
     if (rec.led) ledParts.add(rec.part);
   }
