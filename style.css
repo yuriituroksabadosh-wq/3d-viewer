@@ -727,3 +727,14 @@ body.shot .confirmed-chip { display: none !important; }
 .remark-btn:active { transform: scale(0.97); }
 body.shot .remark-btn { display: none !important; }
 #confirm { white-space: nowrap; font-size: 14px; padding: 0 16px 0 12px; }
+/* Дії з проєктом згорнуті в одну невелику плашку — модель на телефоні видно; тап розкриває, дотик до моделі згортає */
+.order-bar.collapsed > :not(.order-toggle) { display: none !important; }
+.order-toggle { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px 0 9px; border-radius: 17px;
+  border: 1px solid #a8834c; background: var(--gold-grad); color: #fff; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap;
+  cursor: pointer; box-shadow: 0 3px 10px rgba(120, 90, 40, 0.3); }
+.order-toggle svg { width: 17px; height: 17px; }
+.order-toggle .chev { font-size: 11px; opacity: .85; }
+.order-toggle[hidden] { display: none; }
+.order-toggle:active { transform: scale(0.97); }
+.order-bar:not(.collapsed) .order-toggle { height: 28px; padding: 0 12px; background: rgba(255,255,255,.9); color: #5f584d; border-color: rgba(111,104,92,.35); box-shadow: none; font-weight: 600; }
+body.shot .order-toggle { display: none !important; }

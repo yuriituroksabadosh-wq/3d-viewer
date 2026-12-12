@@ -808,6 +808,19 @@ async function main() {
   // Стан — з воркера (KV conf:<модель>): підтверджено → лише позначка; корективи → позначка, але підтвердити можна;
   // нова версія (перепублікація) скидає стан і показує «Оновлено».
   const uaDay = (t) => new Date(t).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+  // Згорнуто — лише плашка «✓ Підтвердити КП ▴»; тап розкриває дату й усі три дії, дотик до моделі згортає
+  const bar = document.querySelector('.order-bar');
+  const toggle = $('order-toggle');
+  const setOpen = (open) => {
+    bar.classList.toggle('collapsed', !open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.innerHTML = open ? '<span>Згорнути</span><span class="chev">▾</span>'
+      : ICONS.check + `<span>Підтвердити ${openKp ? 'КП' : 'проєкт'}</span><span class="chev">▴</span>`;
+  };
+  if (!SHOT) {
+    toggle.addEventListener('click', () => setOpen(bar.classList.contains('collapsed')));
+    canvas.addEventListener('pointerdown', () => { if (!bar.classList.contains('collapsed') && !toggle.hidden) setOpen(false); });
+  }
   const showConfirm = (c) => {
     if (SHOT) return;
     c = c || {};
@@ -818,10 +831,13 @@ async function main() {
     if (c.state === 'done') {
       for (const id of ['decline', 'valid', 'remark']) $(id).hidden = true;
       btn.hidden = true;
+      toggle.hidden = true;
+      bar.classList.remove('collapsed'); // лишається тільки маленька позначка «Проєкт підтверджено»
       chip.innerHTML = ICONS.check + `<span>Проєкт підтверджено${c.at ? ` ${uaDay(c.at)}` : ''}</span>`;
       chip.hidden = false;
       return;
     }
+    if (toggle.hidden) { toggle.hidden = false; setOpen(false); }
     btn.hidden = false;
     rem.hidden = false;
     btn.innerHTML = ICONS.check + `<span>Підтверджую проєкт${openKp ? ' і КП' : ''}</span>`;
