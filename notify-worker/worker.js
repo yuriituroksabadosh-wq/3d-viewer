@@ -748,7 +748,7 @@ function cabinetQuote(cfg) {
   const range = (over) => { const e = estimateC(cfg, CPC, over); return { low: e.low, high: e.high }; };
   const chips = {};
   for (const [key, list] of [['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers], ['handles', CP.handles]]) chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
-  return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
+  return { low: r.low, high: r.high, total: Math.round(r.total), mount: r.mount, lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
 }
 /** Продукти з однаковою схемою «номер → 2 безкоштовні → оплата»: кухня (поля ku:) і шафа (ku.w), ліміти окремі. */
 const PROD = {

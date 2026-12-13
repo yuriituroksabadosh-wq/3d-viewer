@@ -234,5 +234,5 @@ body.w-page.kb .k-main { padding-bottom: 50vh; }
 .k-bar.ask .k-price span { color: var(--ok); font-weight: 700; }
 @keyframes kpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(168, 131, 76, 0.55); } 50% { box-shadow: 0 0 0 9px rgba(168, 131, 76, 0); } }
 @media (prefers-reduced-motion: reduce) { .k-bar.ask .k-gate { animation: none; } }
-/* Кухня: монтаж — окремим рядком, не в сумі */
+/* Кухня й тумби: монтаж — окремим рядком, не в сумі */
 .k-line-mount { color: var(--muted, #6b5a43); font-style: italic; border-top: 1px dashed var(--line, #e3d9c8); margin-top: 6px; padding-top: 6px; }

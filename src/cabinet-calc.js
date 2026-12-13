@@ -118,14 +118,15 @@ export function estimateC(cfg, P, over = {}) {
   const lay = layoutC(c);
   const A = (a, b) => (Math.max(0, a) * Math.max(0, b)) / 1e6;
   const L = (a, b) => (2 * (Math.max(0, a) + Math.max(0, b))) / 1000;
-  const q = { a: 0, p: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0 };
+  const q = { a: 0, p: 0, e: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0 };
   const s = { drawers: 0, hinges: 0, handles: 0, base: 0, misc: 0, flaps: 0 };
-  const cp = (a, b, n = 1) => { q.a += n * A(a, b); q.p += n * L(a, b); };
+  // Деталь a×b: перший розмір — лицьовий торець, лише його крайкуємо (edge — інша довжина видимих торців); ріжемо по периметру
+  const cp = (a, b, n = 1, edge = a) => { q.a += n * A(a, b); q.p += n * L(a, b); q.e += (n * Math.max(0, edge)) / 1000; };
   const { D, W } = c;
   // Корпус: боковини на всю висоту корпусу, дно, дах (у ванній — дві царги), перегородки, задня ХДФ
   cp(lay.topOver ? lay.Hb - T : lay.Hb, D, 2);
   cp(lay.Wi, D);
-  if (lay.bath) cp(lay.Wi, RAIL, 2); else if (lay.topOver) cp(W, D + TOP_OVER); else cp(lay.Wi, D);
+  if (lay.bath) cp(lay.Wi, RAIL, 2); else if (lay.topOver) cp(W, D + TOP_OVER, 1, W + 2 * (D + TOP_OVER)); // накладна кришка — видно перед і боки else cp(lay.Wi, D);
   cp(lay.zone, D - 20, lay.parts.length);
   q.holes += V.holesBox + lay.parts.length * 8;
   q.hdf += A(W, lay.Hb); q.hdfP += L(W, lay.Hb);
@@ -155,8 +156,9 @@ export function estimateC(cfg, P, over = {}) {
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
   const bk = lay.bath ? C.bathK : 1;
-  const carcMat = q.a * dspM2 * bk + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
-  const carcSrv = q.p * V.cutK * V.cutM + q.p * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
+  // Націнка — лише на матеріали (плита, крайка, ХДФ); послуги Віяра (порізка, крайкування, свердління) — як є
+  const carcMat = q.a * dspM2 * bk + q.e * V.edgeTape * V.tapeK + q.hdf * hdfM2;
+  const carcSrv = q.p * V.cutK * V.cutM + q.e * V.edgingM + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const k = C.markup;
   const lines = [];
   const add = (name, cost, kk = k) => {
@@ -165,7 +167,9 @@ export function estimateC(cfg, P, over = {}) {
     if (l) l.sum += cost * kk; else lines.push({ name, sum: cost * kk });
   };
   const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
-  add(lay.bath ? 'Корпус (вологостійкий) і полиці' : 'Корпус і полиці', carcMat + carcSrv);
+  const CARC = lay.bath ? 'Корпус (вологостійкий) і полиці' : 'Корпус і полиці';
+  add(CARC, carcMat);
+  add(CARC, carcSrv, 1);
   // Фасади
   const fronts = frontsC(c, lay);
   const hingesFor = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : 4);
@@ -176,22 +180,23 @@ export function estimateC(cfg, P, over = {}) {
     s.handles += c.handles === 'push' ? C.push : C.handle;
   }
   const fr = C.facades[c.facade] || Object.values(C.facades)[0];
+  // ДСП/AGT: лист + крайка по периметру з націнкою, послуги без; МДФ — ціна Віяра за м² як є
   const facadeCost = (i) => {
     if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
     const m2 = (fr.sheet[i] / fr.area) * V.slabK;
-    return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
+    return (q.fa * m2 + q.fp * fr.tape * V.tapeK) * k + q.fp * (fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
   };
   const dLo = fronts.length ? facadeCost(0) : 0, dHi = fronts.length ? facadeCost(1) : 0;
-  add(`Фасади: ${P.facade?.[c.facade]?.name || ''}`, (dLo + dHi) / 2);
+  add(`Фасади: ${P.facade?.[c.facade]?.name || ''}`, (dLo + dHi) / 2, 1); // націнка вже в facadeCost
   const FUR = 'Фурнітура: напрямні, петлі, кріплення';
   add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.base, hk);
   add(FUR, s.drawers + s.hinges + s.flaps + s.handles, hk);
   if (c.led) add('Підсвітка', C.ledM * (W / 1000) + C.ledKit);
   const total = lines.reduce((a, l) => a + l.sum, 0);
-  const fSpread = ((dHi - dLo) / 2) * k;
+  const fSpread = (dHi - dLo) / 2;
   const r = P.round || 1;
   return {
-    total, lines, fronts: fronts.length,
+    total, lines, fronts: fronts.length, mount: Math.round((total * (C.mountK ?? 0.1)) / 100) * 100,
     low: Math.floor(((total - fSpread) * (1 - C.spread)) / r) * r,
     high: Math.ceil(((total + fSpread) * (1 + C.spread)) / r) * r,
   };
