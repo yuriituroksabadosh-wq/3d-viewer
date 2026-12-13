@@ -346,6 +346,12 @@ function frontView(svg, lay) {
   let up = false; // зараз малюємо верхній ряд
   const bar = (x, y0, vertical) => (vertical ? rect(x - 7, y0, 14, 130, up ? 'hdl hdlU' : 'hdl') : rect(x - 80, y0, 160, 14, up ? 'hdl hdlU' : 'hdl'));
   // Фасади з ручками: n частин (або масив висот у мм), horiz — поділ по висоті
+  // Засічка відкривання: пунктирний трикутник, вершина — на боці петель (L/R — збоку, T — зверху, B — знизу)
+  const swing = (fx, y0, fw, h, side) => {
+    const l = fx + 12, r = fx + fw - 12, b = y0 + 12, t = y0 + h - 12, cx = fx + fw / 2, cy = y0 + h / 2;
+    const [ax, ay, p, q] = side === 'R' ? [r, cy, [l, t], [l, b]] : side === 'T' ? [cx, t, [l, b], [r, b]] : side === 'B' ? [cx, b, [l, t], [r, t]] : [l, cy, [r, t], [r, b]];
+    line(p[0], p[1], ax, ay, 'swing'); line(q[0], q[1], ax, ay, 'swing');
+  };
   const fronts = (x, y0, w, h, n, horiz, where, glass, hinge) => {
     if (horiz) {
       const parts = Array.isArray(n) ? n : Array(n).fill(h / n);
@@ -354,6 +360,7 @@ function frontView(svg, lay) {
         const gl = Array.isArray(glass) ? glass[k] : glass;
         rect(x + 3, yy + 3, w - 6, hh - 6, gl ? 'glass' : up ? 'frontU' : 'front');
         if (gl) for (let s = 1; s < 3; s++) line(x + 12, yy + (hh * s) / 3, x + w - 12, yy + (hh * s) / 3, 'split');
+        if (where === 'tall') swing(x, yy, w, hh, hinge || 'L'); else if (where === 'none') swing(x, yy, w, hh, 'T'); // пенал — на петлях, підйомник — вгору
         if (!gola && where !== 'none') {
           if (where === 'drawer') bar(x + w / 2, yy + hh - 60, false);
           else if (where === 'tall') bar(x + w - 50, k === 0 ? yy + hh - 200 : yy + 60, true);
@@ -369,11 +376,8 @@ function frontView(svg, lay) {
           const hx = n === 1 ? (hinge === 'R' ? fx + 50 : fx + fw - 50) : k === 0 ? fx + fw - 50 : fx + 50;
           bar(hx, where === 'upper' ? y0 + 60 : y0 + h - 200, true);
         }
-        // Одні двері з вибраним боком петель: пунктирний трикутник відкривання, вершина — на боці петель
-        if (n === 1 && hinge) {
-          const hxs = hinge === 'R' ? fx + fw - 12 : fx + 12, fxs = hinge === 'R' ? fx + 12 : fx + fw - 12;
-          line(fxs, y0 + 12, hxs, y0 + h / 2, 'swing'); line(fxs, y0 + h - 12, hxs, y0 + h / 2, 'swing');
-        }
+        // Засічка відкривання на кожній стулці: одні — за вибором (типово петлі зліва), кілька — ліві вліво, праві вправо
+        if (where !== 'none') swing(fx, y0, fw, h, n === 1 ? hinge || 'L' : k < n / 2 ? 'L' : 'R');
       }
     }
   };
@@ -434,7 +438,7 @@ function frontView(svg, lay) {
     const fh = lowH - GB;
     if (m.type === 'drawers' || m.type === 'drawers2' || m.type === 'hob') fronts(x, plinth, w, fh, d.fronts, true, 'drawer');
     else if (m.type === 'oven') { rect(x + 20, plinth + 170, w - 40, fh - 190, 'appl'); fronts(x, plinth, w, 160, 1, true, 'drawer'); }
-    else if (m.type === 'dish') fronts(x, plinth, w, fh, 1, false, 'lower');
+    else if (m.type === 'dish') fronts(x, plinth, w, fh, 1, false, 'lower', false, 'B');
     else if (m.type === 'corner') {
       // Кутовий: фасад зліва, решта корпусу — «сліпа» частина (глухий кут) або плече Г, що йде на сусідню стіну
       const L = m.k === 'L', fw = L ? w - P.cornerDepth : Math.min(w, m.f || 500);
@@ -483,10 +487,10 @@ function frontView(svg, lay) {
   lay.walls.forEach((w, i) => {
     if (w.cornL) {
       up = false;
-      if (w.cornL.k === 'L') fronts(ox[i] + P.cornerDepth, plinth, w.off - P.cornerDepth, lowH - GB, 1, false, 'lower');
+      if (w.cornL.k === 'L') fronts(ox[i] + P.cornerDepth, plinth, w.off - P.cornerDepth, lowH - GB, 1, false, 'lower', false, 'R');
       else if (w.off > P.cornerDepth) rect(ox[i] + P.cornerDepth, plinth, w.off - P.cornerDepth, lowH, 'front');
     }
-    if (w.cornU?.n === 2) { up = true; fronts(ox[i] + 320, upBottom, w.offU - 320, upH, 1, false, 'upper'); }
+    if (w.cornU?.n === 2) { up = true; fronts(ox[i] + 320, upBottom, w.offU - 320, upH, 1, false, 'upper', false, 'R'); }
   });
   // Порожнє місце внизу — червоним, з розміром посередині й під схемою
   for (const g of lay.gaps) {
