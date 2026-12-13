@@ -727,7 +727,7 @@ function wardrobeQuote(cfg) {
   if (cfg.sections.some((x) => x.type === 'drawers')) lists.push(['drawerKit', WP.drawerKit]);
   lists.push(['carcass', WP.carcass]);
   for (const [key, list] of lists) chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
-  return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
+  return { low: r.low, high: r.high, total: Math.round(r.total), mount: r.mount, lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
 }
 /** Конфігурація тумби від клієнта — лише потрібні поля й межі виду. */
 function cabinetCfg(c) {

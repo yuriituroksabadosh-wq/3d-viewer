@@ -217,7 +217,9 @@ export function autofillW(c) {
 /**
  * Ціна від собівартості (як кухня): корпус і антресоль по Віяру — плита, крайка, порізка, свердління, ХДФ; двері-купе —
  * профіль за м.п., ролики, рейки, наповнення (ДСП / дзеркало / лакобель); розпашні — фасади + петлі + ручки;
- * фасадні боковини й обрамлення; штанги, шухляди, кріплення. Сума × markup.
+ * фасадні боковини й обрамлення; штанги, шухляди, кріплення. Націнка — лише на матеріали (× markup) і фурнітуру (× hwK);
+ * послуги Віяра (порізка, крайкування, свердління, порізка ХДФ) і МДФ-фасади — як є. Крайка корпусу — лише лицьовий торець,
+ * фасади, фасадики ящиків, боковини й обрамлення — по периметру. Монтаж (mountK, 10%) — окремо, у ціну не входить.
  */
 export function estimateW(cfg, P, over = {}) {
   const c = { ...cfg, ...over };
@@ -226,10 +228,12 @@ export function estimateW(cfg, P, over = {}) {
   const lay = layoutW(c);
   const A = (a, b) => (Math.max(0, a) * Math.max(0, b)) / 1e6;
   const L = (a, b) => (2 * (Math.max(0, a) + Math.max(0, b))) / 1000;
-  const q = { a: 0, p: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0 };
-  const e = { a: 0, p: 0 }; // боковини й обрамлення (ДСП у декор) — окремим рядком
+  // a — м² ДСП, p — периметр під порізку, e — крайка (лицьовий торець, у фасадних деталей — периметр)
+  const q = { a: 0, p: 0, e: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0 };
+  const e = { a: 0, p: 0, e: 0 }; // боковини й обрамлення (ДСП у декор) — окремим рядком
   const s = { rods: 0, drawers: 0, misc: 0, hinges: 0, handles: 0, legs: 0 };
-  const cp = (a, b, n = 1, t = q) => { t.a += n * A(a, b); t.p += n * L(a, b); };
+  // Деталь a×b: перший розмір — лицьовий торець; full — усі торці на виду (крайка по периметру)
+  const cp = (a, b, n = 1, t = q, full = false) => { t.a += n * A(a, b); t.p += n * L(a, b); t.e += full ? n * L(a, b) : (n * Math.max(0, a)) / 1000; };
   const { D } = c;
   const Dp = D - (lay.kupe ? 100 : 0);
   // Основний корпус
@@ -268,7 +272,7 @@ export function estimateW(cfg, P, over = {}) {
         cp(dd, 150, 2 * n); cp(sw - 80, 150, 2 * n);
         q.hdf += n * A(sw - 80, dd); q.hdfP += n * L(sw - 80, dd);
       }
-      cp(sw - 4, 196, n); // фасадики ящиків у декор корпусу
+      cp(sw - 4, 196, n, q, true); // фасадики ящиків у декор корпусу — крайка по периметру
       q.holes += n * V.holesDrawer;
       s.drawers += n * drawerPrice(dk, lay.Dsh);
     }
@@ -277,23 +281,25 @@ export function estimateW(cfg, P, over = {}) {
   // планка ≥70 — та сама смуга RETURN + лицьова планка завширшки fw
   if (lay.fw) {
     const lenH = c.H, lenW = c.W;
-    if (c.frame === 'f18') { cp(lenH, RETURN, 2, e); cp(lenW, RETURN, 1, e); } else { cp(lenH, lay.fw, 2, e); cp(lenW, lay.fw, 1, e); cp(2 * lenH + lenW, RETURN, 1, e); }
+    if (c.frame === 'f18') { cp(lenH, RETURN, 2, e, true); cp(lenW, RETURN, 1, e, true); } else { cp(lenH, lay.fw, 2, e, true); cp(lenW, lay.fw, 1, e, true); cp(2 * lenH + lenW, RETURN, 1, e, true); }
     s.misc += C.fixings * 3;
   }
   const dspM2 = (V.dspSheet / V.sheetArea) * V.slabK;
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
-  const panelCost = (t) => t.a * dspM2 + t.p * (V.edgeTape * V.tapeK + V.cutK * V.cutM + V.edgingM);
+  const k = C.markup;
+  // Боковини/обрамлення: плита й крайка × markup, порізка й крайкування — послуги без націнки (рядок додаємо з kk = 1)
+  const panelCost = (t) => (t.a * dspM2 + t.e * V.edgeTape * V.tapeK) * k + t.p * V.cutK * V.cutM + t.e * V.edgingM;
   // Матеріал корпусу: ДСП Kronospan (як у Віяра), ДСП Egger або «як фасади» (лише розпашна) — плита за м² + крайка з порізкою
   const avg = (x) => (x[0] + x[1]) / 2;
   const matOf = (key) => {
     const m = C.facades?.[key];
     if (!m) return null;
-    return m.m2 ? { m2: avg(m.m2), edge: 0 } : { m2: (avg(m.sheet) / m.area) * V.slabK, edge: m.tape * V.tapeK + m.edging + V.cutK * m.cut };
+    // МДФ — готовий фасад Віяра за м², без націнки; ДСП/AGT — плита + крайка (матеріал) і порізка/крайкування (послуги)
+    return m.m2 ? { m2: avg(m.m2), mdf: true } : { m2: (avg(m.sheet) / m.area) * V.slabK, tape: m.tape * V.tapeK, edging: m.edging, cut: V.cutK * m.cut };
   };
   const cm = c.carcass === 'egger' ? matOf('egger') : c.carcass === 'facade' && !lay.kupe ? matOf(c.facade) : null;
-  const carcMat = cm ? q.a * cm.m2 + q.p * cm.edge + q.hdf * hdfM2 : q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
-  const carcSrv = (cm ? 0 : q.p * V.cutK * V.cutM + q.p * V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
-  const k = C.markup;
+  const carcMat = (cm?.mdf ? 0 : cm ? q.a * cm.m2 + q.e * cm.tape : q.a * dspM2 + q.e * V.edgeTape * V.tapeK) + q.hdf * hdfM2;
+  const carcSrv = (cm?.mdf ? q.a * cm.m2 : cm ? q.p * cm.cut + q.e * cm.edging : q.p * V.cutK * V.cutM + q.e * V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
   const lines = [];
   const add = (name, cost, kk = k) => {
     if (!(cost > 0)) return;
@@ -301,13 +307,15 @@ export function estimateW(cfg, P, over = {}) {
     if (l) l.sum += cost * kk; else lines.push({ name, sum: cost * kk });
   };
   const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
-  add(lay.antH ? 'Корпус, антресоль і полиці' : 'Корпус і полиці', carcMat + carcSrv);
+  const CORP = lay.antH ? 'Корпус, антресоль і полиці' : 'Корпус і полиці';
+  add(CORP, carcMat);
+  add(CORP, carcSrv, 1);
   let dLo = 0, dHi = 0, nDoors = 0;
   const fr = C.facades[c.facade] || Object.values(C.facades)[0];
   const facadeCost = (i) => {
     if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
     const m2 = (fr.sheet[i] / fr.area) * V.slabK;
-    return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
+    return (q.fa * m2 + q.fp * fr.tape * V.tapeK) * k + q.fp * (fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
   };
   if (lay.kupe) {
     // Двері-купе на всю висоту, як рахує Віяр: система за м² дверей (профіль, збирання, рейки), ролики на двері,
@@ -315,21 +323,23 @@ export function estimateW(cfg, P, over = {}) {
     const pr = C.profiles[c.profile] || C.profiles.combi;
     const pc = ['black', 'white'].includes(c.pcolor) ? c.pcolor : 'silver';
     const kd = kupeDoors(c, lay);
-    let prof = 0, fill = 0;
+    let prof = 0, fill = 0, cut = 0;
     const door = (h, f) => {
       prof += A(kd.w, h) * (pr.m2[pc] ?? pr.m2.silver) + pr.rollers;
       const a = A(kd.w - 30, h - 60);
       if (f === 'mirror') fill += a * C.mirrorM2 * C.glassK;
       else if (f === 'lacobel') fill += a * C.lacobelM2 * C.glassK;
       else if (f === 'combo') fill += a * 0.5 * (dspM2 + C.mirrorM2 * C.glassK);
-      else fill += a * dspM2 + L(kd.w, h) * V.cutK * V.cutM;
+      else { fill += a * dspM2; cut += L(kd.w, h) * V.cutK * V.cutM; }
       nDoors++;
     };
     for (let i = 0; i < kd.n; i++) door(kd.h, (c.fills || [])[i] || 'dsp');
     prof += (kd.span / 1000) * (pr.rails?.[pc] || 0);
     const closers = kd.n * (c.closer === 'both' ? 2 : c.closer === 'one' ? 1 : 0);
-    // Усе купе — одним рядком: профіль, рейки, ролики, дотягувачі, наповнення
-    add('Двері-купе', prof + Math.ceil(closers / 2) * C.closerKit + fill);
+    // Усе купе — одним рядком: система (профіль, рейки, ролики, дотягувачі) — фурнітура × hwK, наповнення × markup, порізка — як є
+    add('Двері-купе', prof + Math.ceil(closers / 2) * C.closerKit, hk);
+    add('Двері-купе', fill);
+    add('Двері-купе', cut, 1);
     if (lay.sf) cp(lay.topY, D, 2, e); // фасадні боковини — ДСП у декор
   } else {
     // Розпашні: фасади як на кухні (ДСП/AGT — лист «від–до» + крайка; МДФ — за м²), петлі за висотою, ручки
@@ -348,18 +358,18 @@ export function estimateW(cfg, P, over = {}) {
     }
     if (lay.sf) { q.fa += 2 * A(lay.topY, D); q.fp += 2 * L(lay.topY, D); } // фасадні боковини — у матеріалі фасадів
     dLo = facadeCost(0); dHi = facadeCost(1);
-    add(`Двері: ${P.facade?.[c.facade]?.name || ''}${lay.sf ? ' + боковини' : ''}`, (dLo + dHi) / 2);
+    add(`Двері: ${P.facade?.[c.facade]?.name || ''}${lay.sf ? ' + боковини' : ''}`, (dLo + dHi) / 2, 1); // націнка — всередині facadeCost
   }
-  add(lay.fw ? (lay.sf && lay.kupe ? 'Фасадні боковини й обрамлення' : 'Обрамлення') : 'Фасадні боковини', panelCost(e));
+  add(lay.fw ? (lay.sf && lay.kupe ? 'Фасадні боковини й обрамлення' : 'Обрамлення') : 'Фасадні боковини', panelCost(e), 1);
   const FUR = 'Фурнітура: штанги, ящики, петлі, кріплення';
   add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc)) + s.legs, hk);
   add(FUR, s.rods + s.drawers + s.hinges + s.handles, hk);
   if (c.led) add('Підсвітка', C.ledM * (lay.Wi / 1000) + C.ledKit);
   const total = lines.reduce((a, l) => a + l.sum, 0);
-  const fSpread = ((dHi - dLo) / 2) * k;
+  const fSpread = (dHi - dLo) / 2;
   const r = P.round || 1;
   return {
-    total, lines, doors: nDoors,
+    total, lines, doors: nDoors, mount: Math.round((total * (C.mountK ?? 0.1)) / 100) * 100,
     low: Math.floor(((total - fSpread) * (1 - C.spread)) / r) * r,
     high: Math.ceil(((total + fSpread) * (1 + C.spread)) / r) * r,
   };
