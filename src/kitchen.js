@@ -346,8 +346,10 @@ function frontView(svg, lay) {
   let up = false; // зараз малюємо верхній ряд
   const bar = (x, y0, vertical) => (vertical ? rect(x - 7, y0, 14, 130, up ? 'hdl hdlU' : 'hdl') : rect(x - 80, y0, 160, 14, up ? 'hdl hdlU' : 'hdl'));
   // Фасади з ручками: n частин (або масив висот у мм), horiz — поділ по висоті
-  // Засічка відкривання: пунктирний трикутник, вершина — на боці петель (L/R — збоку, T — зверху, B — знизу)
-  const swing = (fx, y0, fw, h, side) => {
+  // Засічка відкривання (як у кресленнях): лінії від кутів біля петель сходяться на боці ручки, куди двері відчиняються.
+  // side — бік петель: L/R — збоку, T — зверху, B — знизу
+  const swing = (fx, y0, fw, h, hingeSide) => {
+    const side = { L: 'R', R: 'L', T: 'B', B: 'T' }[hingeSide] || 'R'; // вершина — протилежно петлям
     const l = fx + 12, r = fx + fw - 12, b = y0 + 12, t = y0 + h - 12, cx = fx + fw / 2, cy = y0 + h / 2;
     const [ax, ay, p, q] = side === 'R' ? [r, cy, [l, t], [l, b]] : side === 'T' ? [cx, t, [l, b], [r, b]] : side === 'B' ? [cx, b, [l, t], [r, t]] : [l, cy, [r, t], [r, b]];
     line(p[0], p[1], ax, ay, 'swing'); line(q[0], q[1], ax, ay, 'swing');
