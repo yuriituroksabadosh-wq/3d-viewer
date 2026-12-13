@@ -36,10 +36,11 @@ export function heights(c, P) {
   return { plinth, wt, gola, lowTop, lowBody, upBottom, upH, upTop, room, gap, corn, auto, tallH: upTop - plinth };
 }
 
-/** Скільки фасадів у модулі (для ручок). */
-export function frontsOf(def, w) {
+/** Скільки фасадів у модулі: фіксовано типом, або як обрав клієнт (n: 1 / 2), або авто — 2 двері ширше 650. */
+export function frontsOf(def, w, n) {
   if (!def) return 0;
   if (def.fronts != null) return def.fronts;
+  if (n === 1 || n === 2) return n;
   return w > 650 ? 2 : 1;
 }
 
@@ -101,13 +102,36 @@ export function estimate(cfg, P, over = {}) {
       continue;
     }
     lowerLen += w;
+    if (m.type === 'corner') {
+      // Кутовий: глухий (корпус = проріз f + глибина кута, одні або двоє дверей на проріз f) + Г-планка біля сусіда;
+      // Г-подібний (k: 'L') — w×w, два фасади на складних петлях. Стільниця й цоколь заходять на сусідню стіну
+      s.misc += C.legs + C.fixings;
+      q.holes += V.holesBox + V.holesShelf;
+      if (m.k === 'L') {
+        const a2 = w - D;
+        cp(lowH, D, 2); cp(w, D); cp(a2, D); cp(w, 100); cp(a2, 100); cp(w, D - 20); cp(a2, D - 20);
+        back(w, lowH); back(a2, lowH);
+        doors(2, a2, fH);
+        // Складні двері під фальш — петлі 165° трансформер замість звичайних (широкий кут відкривання)
+        if (C.hinge165?.[tier] != null) s.hinges += 2 * hingesFor(fH) * (C.hinge165[tier] - C.hinge[tier]);
+        lowerLen += w - P.cornerDepth;
+      } else {
+        const PL = P.cornerFiller ?? 0;
+        cp(lowH, D, 2); cp(w, D); cp(w, 100, 2); cp(w, D - 20);
+        back(w, lowH);
+        const nd = m.n === 2 ? 2 : 1, f = m.f || (nd === 2 ? 800 : 500);
+        doors(nd, f / nd, fH);
+        if (PL) { fp(PL, lowH); fp(100, lowH); } // Г-планка: лицьова смуга + поворот 100 до фасаду
+        lowerLen += PL;
+      }
+      continue;
+    }
     if (m.type === 'dish') { doors(1, w, fH); s.hinges -= 2 * C.hinge[tier]; q.fHoles -= 2; s.kits += C.dishKit; continue; }
-    const bw = m.type === 'corner' ? d.widths[0] : w;
-    cp(lowH, D, 2); cp(bw, D); cp(bw, 100, 2);
-    back(bw, lowH);
+    cp(lowH, D, 2); cp(w, D); cp(w, 100, 2);
+    back(w, lowH);
     q.holes += V.holesBox;
     s.misc += C.legs + C.fixings;
-    const n = d.fronts ?? (w > 650 ? 2 : 1);
+    const n = frontsOf(d, w, m.n);
     if (['drawers', 'drawers2', 'hob'].includes(m.type)) {
       drawerMods++;
       fp(w, fH / n, n);
@@ -116,7 +140,6 @@ export function estimate(cfg, P, over = {}) {
       s.drawers += n * drawerPrice(dr, D);
       if (dr.box) { cp(D - 60, 150, 2 * n); cp(w - 80, 150, 2 * n); back(w - 80, D - 60, n); }
     } else if (m.type === 'oven') { fp(w, 160); fronts++; q.holes += V.holesDrawer; s.drawers += drawerPrice(dr, D); }
-    else if (m.type === 'corner') { cp(bw, D - 20); q.holes += V.holesShelf; doors(1, m.f || 500, fH); }
     else if (m.type === 'cargo') { doors(1, w, fH); s.hinges -= 2 * C.hinge[tier]; q.fHoles -= 2; s.kits += C.cargo[tier]; }
     else { if (m.type !== 'sink') { cp(w, D - 20); q.holes += V.holesShelf; } doors(n, w / n, fH); }
   }
@@ -128,7 +151,20 @@ export function estimate(cfg, P, over = {}) {
     const w = m.w;
     upperLen += w;
     s.misc += C.hangers + C.fixings;
-    const n = d.fronts ?? (w > 650 ? 2 : 1);
+    if (m.type === 'corner') {
+      // Верхній кутовий: 1 фасад — глухий (корпус w, фасад w − глибина); 2 — Г-подібний w×w, два фасади
+      const a2 = w - UD, sh = Math.max(1, Math.floor(H / 360) - 1);
+      if (m.n === 2) {
+        cp(H, UD, 2);
+        for (let j = 0; j < 2 + sh; j++) { cp(w, UD); cp(a2, UD); }
+        back(w, H); back(a2, H);
+        q.holes += V.holesBox + V.holesShelf * sh;
+        doors(2, a2, H);
+        upperLen += a2;
+      } else { const k = a2 > 650 ? 2 : 1; box(w, H, UD, sh); doors(k, a2 / k, H); }
+      continue;
+    }
+    const n = frontsOf(d, w, m.n);
     if (m.type === 'hood' || m.type === 'hoodIn') {
       const h = m.type === 'hood' ? H * 0.55 : H - 70;
       box(w, h, UD, 1); doors(1, w, h);
@@ -221,23 +257,44 @@ export function estimate(cfg, P, over = {}) {
  * Стіни кухні в плані (мм, x праворуч, y до глядача): пряма — одна задня; Г — задня + права;
  * П — ліва (знизу вгору) + задня + права. Кожна: start, d (напрям уздовж), n (від стіни в кімнату), len, off (зайнято кутом).
  */
-export function wallsOf(shape, lens, P) {
+/**
+ * Відступи від кута на стіні після кута: низ — глухий кут → глибина + планка, Г-подібний (k: 'L') → його ширина, без кута → глибина;
+ * верх — глухий або без кута → глибина верху (UP_D), Г-подібний → його ширина. j-й кутовий модуль ряду — у j-му куті.
+ * cfg не передали (автозаповнення) — вважаємо, що в кутах глухі нижні.
+ */
+const UP_D = 320; // верхній корпус 300 + фасад
+function cornerOffs(walls, cfg, P) {
+  const cd = P.cornerDepth, PL = P.cornerFiller ?? 0;
+  const cl = cfg ? (cfg.lower || []).filter((m) => m.type === 'corner') : null;
+  const cu = cfg ? (cfg.upper || []).filter((m) => m.type === 'corner') : [];
+  walls.forEach((w, i) => {
+    if (!i) { w.off = 0; w.offU = 0; return; }
+    const lc = cl ? cl[i - 1] : {}, uc = cu[i - 1];
+    w.cornL = lc || null; w.cornU = uc || null;
+    w.off = lc ? (lc.k === 'L' ? lc.w : cd + PL) : cd;
+    w.offU = uc && uc.n === 2 ? uc.w : UP_D;
+  });
+  return walls;
+}
+
+export function wallsOf(shape, lens, P, cfg) {
   const L = lens.map((x) => Math.max(0, +x || 0));
   const cd = P.cornerDepth;
+  const done = (ws) => cornerOffs(ws, cfg, P);
   if (shape === 'corner') {
-    return [
+    return done([
       { start: [0, 0], d: [1, 0], n: [0, 1], len: L[0], off: 0 },
       { start: [L[0], 0], d: [0, 1], n: [-1, 0], len: L[1], off: cd },
-    ];
+    ]);
   }
   if (shape === 'u') {
-    return [
+    return done([
       { start: [0, L[0]], d: [0, -1], n: [1, 0], len: L[0], off: 0 },
       { start: [0, 0], d: [1, 0], n: [0, 1], len: L[1], off: cd },
       { start: [L[1], 0], d: [0, 1], n: [-1, 0], len: L[2], off: cd },
-    ];
+    ]);
   }
-  return [{ start: [0, 0], d: [1, 0], n: [0, 1], len: L[0], off: 0 }];
+  return done([{ start: [0, 0], d: [1, 0], n: [0, 1], len: L[0], off: 0 }]);
 }
 
 /**
@@ -246,16 +303,20 @@ export function wallsOf(shape, lens, P) {
  * Повертає { walls, cap, lower:[{m,i,wall,a,b}], upper:[…], lowerEnd, upperEnd }.
  */
 export function layout(cfg, P, shape, lens) {
-  const walls = wallsOf(shape, lens, P);
-  let acc = 0;
-  for (const w of walls) { w.cap = Math.max(0, w.len - w.off); w.s0 = acc; acc += w.cap; }
-  const cap = acc;
-  const at = (s, len) => {
-    // На якій стіні модуль (за початком); a, b — від початку корисної частини стіни
-    let wi = walls.findIndex((w) => s < w.s0 + w.cap - 0.5);
+  const walls = wallsOf(shape, lens, P, cfg);
+  let acc = 0, accU = 0;
+  for (const w of walls) {
+    w.cap = Math.max(0, w.len - w.off); w.s0 = acc; acc += w.cap;
+    w.capU = Math.max(0, w.len - w.offU); w.s0U = accU; accU += w.capU;
+  }
+  const cap = acc, capU = accU;
+  const at = (s, len, up = false) => {
+    // На якій стіні модуль (за початком); a, b — від початку корисної частини стіни; off — відступ ряду від кута
+    const C0 = up ? 's0U' : 's0', CP = up ? 'capU' : 'cap';
+    let wi = walls.findIndex((w) => s < w[C0] + w[CP] - 0.5);
     if (wi < 0) wi = walls.length - 1;
     const w = walls[wi];
-    return { wall: wi, a: s - w.s0, b: s - w.s0 + len };
+    return { wall: wi, a: s - w[C0], b: s - w[C0] + len, off: up ? w.offU : w.off };
   };
   const lower = [];
   let s = 0;
@@ -264,25 +325,38 @@ export function layout(cfg, P, shape, lens) {
     // Модуль, що не влазить у залишок стіни, переходить на наступну (кут)
     const wi = walls.findIndex((w) => s < w.s0 + w.cap - 0.5);
     if (wi >= 0 && wi < walls.length - 1 && s + m.w > walls[wi].s0 + walls[wi].cap + 0.5) s = walls[wi + 1].s0;
+    // Кутовий — впритул до кута (кінець стіни); вільне місце лишається перед ним
+    const wc = walls.findIndex((w) => s < w.s0 + w.cap - 0.5);
+    if (m.type === 'corner' && wc >= 0 && wc < walls.length - 1) s = Math.max(s, walls[wc].s0 + walls[wc].cap - m.w);
     lower.push({ m, i, ...at(s, m.w), s });
-    if (P.lower[m.type]?.tall) tallSpans.push([s, s + m.w]);
+    if (P.lower[m.type]?.tall) { const p = lower[lower.length - 1]; tallSpans.push([p.wall, p.off + p.a, p.off + p.b]); }
     s += m.w;
   });
   const lowerEnd = s;
+  const lowerUsed = (cfg.lower || []).reduce((a, m) => a + m.w, 0); // без проміжків перед кутом і на переходах стін
   const upper = [];
   s = 0;
   (cfg.upper || []).forEach((m, i) => {
     for (let guard = 0; guard < 20; guard++) {
-      const wi = walls.findIndex((w) => s < w.s0 + w.cap - 0.5);
-      if (wi >= 0 && wi < walls.length - 1 && s + m.w > walls[wi].s0 + walls[wi].cap + 0.5) { s = walls[wi + 1].s0; continue; }
-      const hit = tallSpans.find(([a, b]) => s < b - 0.5 && s + m.w > a + 0.5);
-      if (hit) { s = hit[1]; continue; }
+      const wi = walls.findIndex((w) => s < w.s0U + w.capU - 0.5);
+      if (wi >= 0 && wi < walls.length - 1 && s + m.w > walls[wi].s0U + walls[wi].capU + 0.5) { s = walls[wi + 1].s0U; continue; }
+      if (m.type === 'corner' && wi >= 0 && wi < walls.length - 1 && s < walls[wi].s0U + walls[wi].capU - m.w) s = walls[wi].s0U + walls[wi].capU - m.w; // кутовий — у кут
+      const p = at(s, m.w, true), x0 = p.off + p.a;
+      const hit = tallSpans.find(([wl, a, b]) => wl === p.wall && x0 < b - 0.5 && x0 + m.w > a + 0.5);
+      if (hit) { s += hit[2] - x0; continue; }
       break;
     }
-    upper.push({ m, i, ...at(s, m.w), s });
+    upper.push({ m, i, ...at(s, m.w, true), s });
     s += m.w;
   });
-  return { walls, cap, lower, upper, lowerEnd, upperEnd: s };
+  // Порожні проміжки нижнього ряду на кожній стіні (перед кутовим, на переходах, у кінці стіни) — від початку корисної частини
+  const gaps = [];
+  walls.forEach((w, wi) => {
+    let x = 0;
+    for (const p of lower.filter((q) => q.wall === wi).sort((u, v) => u.a - v.a)) { if (p.a - x >= 1) gaps.push({ wall: wi, a: x, b: p.a, off: w.off }); x = Math.max(x, p.b); }
+    if (w.cap - x >= 1) gaps.push({ wall: wi, a: x, b: w.cap, off: w.off });
+  });
+  return { walls, cap, capU, lower, upper, lowerEnd, lowerUsed, upperEnd: s, gaps };
 }
 
 /** Найближча стандартна ширина з тих, що влазять. */
@@ -333,15 +407,18 @@ export function autofill(shape, lens, P, { fridge = true } = {}) {
     // Залишок до 300 мм — у ширину дверей чи шухляд (нестандартний розмір)
     const adj = doors[doors.length - 1] || x.mid[0] || x.head.find((m) => m.type === 'sink');
     if (free > 0 && adj) adj.w += free;
+    // Порожня стіна між двома кутами (П): вузька тумба з дверима на весь залишок, щоб не лишати діру
+    else if (free >= 150) doors.push({ type: 'door', w: free });
     // Порядок на стіні: холодильник, мийка, посудомийка, шухляди, двері, духовка; кут — у кінці
     const row = [...x.head, ...x.mid, ...(x.tail.length ? doors : []), ...x.tail, ...(x.tail.length ? [] : doors)];
-    if (x.corner) row.push({ type: 'corner', w: CW, f: 500 });
+    if (x.corner) row.push({ type: 'corner', w: CW, f: 500, n: 1 });
     lower.push(...row);
   });
   const upper = [];
   for (const m of lower) {
     const d = P.lower[m.type];
     if (!d || d.tall) continue;
+    if (m.type === 'corner') { upper.push({ type: 'corner', w: P.cornerUp ?? 600, n: m.k === 'L' ? 2 : 1 }); continue; } // точні ширини довкола кута підбирає syncUpper
     upper.push({ type: ['oven', 'hob', 'hobDoor'].includes(m.type) ? 'hoodIn' : 'door', w: m.w });
   }
   return { lower, upper };

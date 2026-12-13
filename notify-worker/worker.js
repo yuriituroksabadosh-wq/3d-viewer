@@ -680,7 +680,7 @@ const whoK = (tgUser, phone) => [
 function kitchenCfg(c) {
   if (!c || typeof c !== 'object') return null;
   const mods = (a) => (Array.isArray(a) ? a.slice(0, 40) : []).map((m) => ({
-    type: clean(m && m.type, 20), w: Math.min(3000, Math.max(0, +m.w || 0)), f: Math.min(1000, Math.max(0, +m.f || 0)) || undefined,
+    type: clean(m && m.type, 20), w: Math.min(3000, Math.max(0, +m.w || 0)), f: Math.min(1000, Math.max(0, +m.f || 0)) || undefined, n: [1, 2].includes(+m.n) ? +m.n : undefined, k: m.k === 'L' ? 'L' : undefined,
   }));
   const s = (v) => clean(v, 20);
   const o = c.options && typeof c.options === 'object' ? c.options : {};

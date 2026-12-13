@@ -28,6 +28,9 @@
     }
   },
   "cornerDepth": 600,
+  "cornerFiller": 50,
+  "cornerL": 900,
+  "cornerUp": 600,
   "upperBase": 720,
   "upperPerMM": 0.00079,
   "upperHeights": [720, 900, 1100],
@@ -96,7 +99,8 @@
       "fronts": 1,
       "widths": [1100],
       "fixed": true,
-      "facades": [450, 500, 600]
+      "facades": [450, 500, 600],
+      "facades2": [700, 800, 900]
     },
     "fridge": {
       "name": "Пенал під вбудований холодильник",
@@ -137,6 +141,7 @@
     }
   },
   "upper": {
+    "corner": { "name": "Кутовий", "price": 9000 },
     "door": {
       "name": "Двері",
       "price": 7000
