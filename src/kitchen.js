@@ -572,6 +572,13 @@ function price() {
       d.lastChild.textContent = `${money(l.sum)} грн`;
       box.append(d);
     }
+    if (Q.res.mount) {
+      const d = document.createElement('div');
+      d.className = 'k-line k-line-mount';
+      d.innerHTML = '<span>Монтаж — орієнтовно, не входить у ціну</span><b></b>';
+      d.lastChild.textContent = `≈ ${money(Q.res.mount)} грн`;
+      box.append(d);
+    }
   } else {
     const p = document.createElement('p');
     p.className = 'k-empty';
@@ -637,9 +644,10 @@ async function pdfPage() {
     text(`${money(l.sum)} грн`, W - M, y, 700, 24, '#2b2620', 'right');
     y += 38;
   }
+  if (res?.mount) { text('Монтаж — орієнтовно, не входить у ціну', M, y, 400, 22, '#6b5a43'); text(`≈ ${money(res.mount)} грн`, W - M, y, 600, 22, '#6b5a43', 'right'); y += 38; }
   y += 14;
   for (const t of summaryLines()) { if (y > H - 190) break; y = wrap(t, M, y, W - 2 * M, 19); }
-  wrap('Ціна орієнтовна: матеріали, виготовлення, доставка й монтаж. Мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.', M, H - 118, W - 2 * M, 20, '#c0392b', 1.4, 600);
+  wrap('Ціна орієнтовна: матеріали й виготовлення. Монтаж — орієнтовно окремим рядком; доставка, мийка та побутова техніка не входять. Точну вартість менеджер порахує після заміру.', M, H - 118, W - 2 * M, 20, '#c0392b', 1.4, 600);
   text('Менеджер: t.me/turok_yura · бот: t.me/m3_prodject_bot', M, H - 48, 400, 18, '#8a7f6c');
   return c;
 }

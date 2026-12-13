@@ -700,7 +700,7 @@ function kitchenQuote(cfg) {
   for (const [key, list] of [['carcass', KP.carcass], ['facade', KP.facade], ['hardware', KP.hardware], ['drawers', KP.drawers]]) {
     chips[key] = Object.fromEntries(Object.keys(list || {}).map((k) => [k, range({ [key]: k })]));
   }
-  return { low: r.low, high: r.high, total: Math.round(r.total), lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
+  return { low: r.low, high: r.high, total: Math.round(r.total), mount: r.mount, lines: r.lines.map((l) => ({ name: l.name, sum: Math.round(l.sum / 100) * 100 })), chips };
 }
 
 /** Конфігурація шафи від клієнта — лише потрібні поля й розумні межі. */

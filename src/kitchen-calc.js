@@ -63,11 +63,12 @@ export function estimate(cfg, P, over = {}) {
   const fr = C.facades[c.facade] || Object.values(C.facades)[0];
   const lowH = g.lowBody, fH = lowH - g.gola, D = 560, UD = 300;
   const hingesFor = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : 4);
-  // q — кількості: ДСП корпусу (м², периметр), ХДФ, фасади (м², периметр, отвори під петлі), отвори в корпусі
-  const q = { a: 0, p: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0, glass: 0 };
+  // q — кількості: ДСП корпусу (м², периметр під порізку, e — крайка лише по лицьовому торцю), ХДФ, фасади, отвори
+  const q = { a: 0, p: 0, e: 0, holes: 0, hdf: 0, hdfP: 0, fa: 0, fp: 0, fHoles: 0, glass: 0 };
   const s = { hinges: 0, lifts: 0, drawers: 0, misc: 0, kits: 0 };
   let fronts = 0, drawerMods = 0, lowerLen = 0, tallLen = 0, nTall = 0;
-  const cp = (a, b, n = 1) => { q.a += n * A(a, b); q.p += n * L(a, b); };
+  // Деталь корпусу a×b: перший розмір — лицьовий (видимий) торець, тільки його крайкуємо; ріжемо по всьому периметру
+  const cp = (a, b, n = 1) => { q.a += n * A(a, b); q.p += n * L(a, b); q.e += (n * Math.max(0, a)) / 1000; };
   const back = (w, h, n = 1) => { q.hdf += n * A(w, h); q.hdfP += n * L(w, h); };
   const fp = (w, h, n = 1) => { q.fa += n * A(w, h); q.fp += n * L(w, h); };
   const box = (w, h, d, shelves = 0) => { cp(h, d, 2); cp(w, d, 2); cp(w, d - 20, shelves); back(w, h); q.holes += V.holesBox + V.holesShelf * shelves; };
@@ -149,18 +150,20 @@ export function estimate(cfg, P, over = {}) {
   const hdfM2 = (V.hdfSheet / V.sheetArea) * V.slabK;
   // Матеріал корпусу: ДСП Kronospan (плита Віяра) або Egger (як у фасадів Egger — плита за м², крайка з порізкою)
   const eg = c.carcass === 'egger' && C.facades?.egger;
+  // Націнка — лише на матеріали (плита, крайка, ХДФ); послуги Віяра (порізка, крайкування, свердління) — як є
   const carcMat = eg
-    ? q.a * (((eg.sheet[0] + eg.sheet[1]) / 2 / eg.area) * V.slabK) + q.p * (eg.tape * V.tapeK + eg.edging + V.cutK * eg.cut) + q.hdf * hdfM2
-    : q.a * dspM2 + q.p * V.edgeTape * V.tapeK + q.hdf * hdfM2;
-  const carcSrv = (eg ? 0 : q.p * V.cutK * V.cutM + q.p * V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
-  // Фасади: ДСП/AGT — лист «від–до» + крайка по периметру + порізка + отвори під петлі; МДФ — готовий фасад за м²
+    ? q.a * (((eg.sheet[0] + eg.sheet[1]) / 2 / eg.area) * V.slabK) + q.e * eg.tape * V.tapeK + q.hdf * hdfM2
+    : q.a * dspM2 + q.e * V.edgeTape * V.tapeK + q.hdf * hdfM2;
+  const carcSrv = q.p * V.cutK * (eg ? eg.cut : V.cutM) + q.e * (eg ? eg.edging : V.edgingM) + q.holes * V.drill + q.hdfP * V.cutK * V.hdfCutM;
+  // Фасади: ДСП/AGT — лист «від–до» + крайка по периметру (матеріал, з націнкою) + порізка, крайкування, отвори (послуги, без);
+  // МДФ — готовий фасад Віяра за м² за повною ціною, без націнки
+  const k = C.markup;
   const facadeCost = (i) => {
     if (fr.m2) return q.fa * fr.m2[i] + q.fHoles * (fr.drill || V.drill);
     const m2 = (fr.sheet[i] / fr.area) * V.slabK;
-    return q.fa * m2 + q.fp * (fr.tape * V.tapeK + fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
+    return (q.fa * m2 + q.fp * fr.tape * V.tapeK) * k + q.fp * (fr.edging + V.cutK * fr.cut) + q.fHoles * fr.drill;
   };
   const fLo = facadeCost(0), fHi = facadeCost(1);
-  const k = C.markup;
   const lines = [];
   const add = (name, cost, kk = k) => {
     if (!(cost > 0)) return;
@@ -169,18 +172,19 @@ export function estimate(cfg, P, over = {}) {
   };
   const hk = C.hwK ?? k; // націнка на фурнітуру (менша, ніж на виготовлення)
   const FUR = 'Фурнітура: петлі, ящики, кріплення';
-  add(eg ? 'Корпуси (ДСП Egger)' : 'Корпуси', carcMat + carcSrv);
+  add(eg ? 'Корпуси (ДСП Egger)' : 'Корпуси', carcMat);
+  add(eg ? 'Корпуси (ДСП Egger)' : 'Корпуси', carcSrv, 1);
   // Кріплення на кухню — у межах fixMin…fixMax (з націнкою це ~4–6 тис.), росте з кількістю модулів
   if (s.misc > 0) add(FUR, Math.min(C.fixMax, Math.max(C.fixMin, C.fixBase + s.misc * C.fixK)), hk);
   add(FUR, s.kits, hk);
   const FAC = `Фасади: ${P.facade[c.facade]?.name || ''}`;
-  add(FAC, (fLo + fHi) / 2);
+  add(FAC, (fLo + fHi) / 2, 1); // націнка вже всередині facadeCost
   add(FAC, q.glass * C.glassM2);
   add(FUR, s.hinges, hk);
   add(FUR, s.lifts, hk);
   add(FUR, s.drawers, hk);
   const wt = C.worktop[c.worktop];
-  add('Стільниця', (wt || 0) * (lowerLen / 1000));
+  add('Стільниця', (wt || 0) * (lowerLen / 1000), c.worktop === 'hpl' ? 1 : k); // HPL — за собівартістю
   if (c.handles === 'gola') add('Профіль Gola', C.golaM * (lowerLen / 1000 + drawerMods * 0.6 + nTall * 0.3), hk);
   else add(FUR, C.handle * fronts, hk); // ручки — у фурнітурі, окремим рядком не показуємо
   // Опції одним рядком, назва перелічує вибране: «Підсвітка, сушка, лоток, карниз»
@@ -189,7 +193,8 @@ export function estimate(cfg, P, over = {}) {
   const ch = P.cornice?.[c.cornice]?.h || 0, cLen = upperLen + tallLen;
   const e = { a: 0, p: 0 };
   if (ch && cLen) { e.a += A(cLen, RETURN); e.p += L(cLen, RETURN); if (ch > 18) { e.a += A(cLen, ch); e.p += L(cLen, ch); } }
-  const cn = e.a * dspM2 + e.p * (V.edgeTape * V.tapeK + V.cutK * V.cutM + V.edgingM) + (e.a ? C.fixings : 0);
+  // планка/карниз: усі торці на виду — крайка по периметру; послуги (порізка, крайкування) без націнки — тому ділимо на k
+  const cn = e.a * dspM2 + e.p * V.edgeTape * V.tapeK + (e.a ? C.fixings : 0) + (e.p * (V.cutK * V.cutM + V.edgingM)) / k;
   const o = c.options || {};
   const ex = [];
   if (o.led && upperLen) ex.push(['підсвітка', C.ledM * (upperLen / 1000)]);
@@ -203,10 +208,10 @@ export function estimate(cfg, P, over = {}) {
   const rank = (n) => ['Корпуси', 'Фасади', 'Фурнітура', 'Стільниця'].findIndex((p) => n.startsWith(p)) + 1 || 9;
   lines.sort((x, y) => rank(x.name) - rank(y.name));
   const total = lines.reduce((a, l) => a + l.sum, 0);
-  const fSpread = ((fHi - fLo) / 2) * k;
+  const fSpread = (fHi - fLo) / 2;
   const r = P.round || 1;
   return {
-    total, lines, fronts, lowerLen: lowerLen / 1000, upperLen: upperLen / 1000, area: q.a + q.hdf,
+    total, lines, fronts, mount: Math.round((total * (C.mountK ?? 0.1)) / 100) * 100, lowerLen: lowerLen / 1000, upperLen: upperLen / 1000, area: q.a + q.hdf,
     low: Math.floor(((total - fSpread) * (1 - C.spread)) / r) * r,
     high: Math.ceil(((total + fSpread) * (1 + C.spread)) / r) * r,
   };
