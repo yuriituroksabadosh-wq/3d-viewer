@@ -61,6 +61,58 @@ function chips(el, items, get, set) {
 }
 
 // ---------- Ряди модулів ----------
+/**
+ * Нижній ряд змінюється (перестановка, вставка): верхні модулі їдуть разом зі своїми нижніми,
+ * бо верх синхронізується з низом за порядком (пенали верху не мають).
+ */
+function moveLower(fn) {
+  const base = () => S.lower.filter((m) => P.lower[m.type] && !P.lower[m.type].tall);
+  const pair = new Map(base().map((m, i) => [m, S.upper[i]]));
+  const extra = S.upper.slice(base().length);
+  fn();
+  if (!S.upperManual) S.upper = [...base().map((m) => pair.get(m) || {}), ...extra].filter((u, i, a) => u.type || i < base().length);
+  render();
+}
+
+/** Перетягування модуля за номер (миша й палець): кутові не тягаються — вони завжди в куті. */
+function grip(handle, row, from) {
+  handle.classList.add('k-grip');
+  handle.title = 'Перетягніть, щоб переставити';
+  handle.onpointerdown = (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const rows = [...row.parentElement.children];
+    const y0 = e.clientY;
+    let to = from;
+    row.classList.add('dragging');
+    const mark = () => rows.forEach((r, k) => { r.classList.toggle('drop-before', k === to && to < from); r.classList.toggle('drop-after', k === to && to > from); });
+    handle.onpointermove = (ev) => {
+      row.style.transform = `translateY(${ev.clientY - y0}px)`;
+      to = from;
+      rows.forEach((r, k) => { const b = r.getBoundingClientRect(); if (k !== from && ev.clientY > b.top && ev.clientY < b.bottom) to = k; });
+      mark();
+    };
+    handle.onpointerup = handle.onpointercancel = () => {
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+      row.style.transform = '';
+      row.classList.remove('dragging');
+      to = Math.min(to, S.lower.length - 1);
+      if (to === from) { mark(); return; }
+      moveLower(() => { const [m] = S.lower.splice(from, 1); S.lower.splice(to, 0, m); });
+    };
+  };
+}
+
+/** Тиск на червоне пусте місце: вставити туди модуль з дверима на всю ширину проміжку (до 1200). */
+function fillGap(g, lay) {
+  const next = lay.lower.find((p) => p.wall === g.wall && Math.abs(p.a - g.b) < 1);
+  const last = lay.lower.filter((p) => p.wall === g.wall && p.b <= g.a + 1).pop();
+  const at = next ? next.i : last ? last.i + 1 : (lay.lower.find((p) => p.wall > g.wall)?.i ?? S.lower.length);
+  const w = Math.round(Math.min(1200, g.b - g.a));
+  if (w < 150) return;
+  moveLower(() => S.lower.splice(at, 0, { type: 'door', w, own: !widthsFor('lower', 'door').includes(w) }));
+}
+
 function rowList(row) {
   const box = $(`row-${row}`);
   box.innerHTML = '';
@@ -78,6 +130,7 @@ function rowList(row) {
     const idx = document.createElement('span');
     idx.className = 'k-idx';
     idx.textContent = tag(row, m, i);
+    if (row === 'lower' && m.type !== 'corner') grip(idx, r, i);
     const type = document.createElement('select');
     type.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: тип`);
     for (const [k, d] of Object.entries(P[row])) if (k !== 'corner' || S.shape !== 'line' || m.type === 'corner') type.add(new Option(d.name, k, false, k === m.type));
@@ -165,8 +218,15 @@ function rowList(row) {
       dr.className = 'k-dr';
       dr.setAttribute('aria-label', `${ROWS[row]} модуль ${i + 1}: скільки дверей`);
       const auto = m.w > 650 ? 'двоє дверей' : 'одні двері';
-      for (const [v, t] of [['', `Двері: авто (${auto})`], ['1', 'Одні двері'], ['2', 'Двоє дверей']]) dr.add(new Option(t, v, false, v === String(m.n || '')));
-      dr.onchange = () => { if (dr.value) m.n = +dr.value; else delete m.n; render(); };
+      const cur = m.n === 2 ? '2' : m.n === 1 ? `1${m.h || 'L'}` : '';
+      for (const [v, t] of [['', `Двері: авто (${auto})`], ['1L', 'Одні двері, петлі зліва'], ['1R', 'Одні двері, петлі справа'], ['2', 'Двоє дверей']]) dr.add(new Option(t, v, false, v === cur));
+      dr.onchange = () => {
+        delete m.h;
+        if (!dr.value) delete m.n;
+        else if (dr.value === '2') m.n = 2;
+        else { m.n = 1; m.h = dr.value[1]; }
+        render();
+      };
       r.append(dr);
     }
     box.append(r);
@@ -237,7 +297,7 @@ const STYLE = `<style>
   .pg{fill:#cfe3ea;stroke:#6b5a43;stroke-width:8}.over{fill:#f3c1b9;stroke:#c0392b;stroke-width:10}.frz{fill:#e4e6e8;stroke:#7d8287;stroke-width:5}.pa{fill:#e4e6e8;stroke:#7d8287;stroke-width:8}
   .ceil{stroke:#b9b2a5;stroke-width:6;stroke-dasharray:30 20}.corn{fill:#b89d72;stroke:#6b5a43;stroke-width:4}.aplL{fill:#6b6b6b}.tap{fill:#a7adb3;stroke:#5f6368;stroke-width:4}.sinkB{fill:#8f959b}
   .nb{fill:#a8834c;stroke:#fff;stroke-width:14}.nbt{font:800 150px Manrope,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central}
-  .gap{fill:#fbe3df;stroke:#c0392b;stroke-width:10;stroke-dasharray:40 26}.gt{font:800 130px Manrope,sans-serif;fill:#c0392b;text-anchor:middle;dominant-baseline:central}
+  .swing{stroke:#8a7f6c;stroke-width:5;stroke-dasharray:24 18;fill:none}.gap{cursor:pointer;fill:#fbe3df;stroke:#c0392b;stroke-width:10;stroke-dasharray:40 26}.gt{pointer-events:none;font:800 130px Manrope,sans-serif;fill:#c0392b;text-anchor:middle;dominant-baseline:central}
   .dim{stroke:#8a7f6c;stroke-width:5}.dt{font:600 120px Manrope,sans-serif;fill:#6b5a43;text-anchor:middle}
 </style>`;
 
@@ -286,7 +346,7 @@ function frontView(svg, lay) {
   let up = false; // зараз малюємо верхній ряд
   const bar = (x, y0, vertical) => (vertical ? rect(x - 7, y0, 14, 130, up ? 'hdl hdlU' : 'hdl') : rect(x - 80, y0, 160, 14, up ? 'hdl hdlU' : 'hdl'));
   // Фасади з ручками: n частин (або масив висот у мм), horiz — поділ по висоті
-  const fronts = (x, y0, w, h, n, horiz, where, glass) => {
+  const fronts = (x, y0, w, h, n, horiz, where, glass, hinge) => {
     if (horiz) {
       const parts = Array.isArray(n) ? n : Array(n).fill(h / n);
       let yy = y0;
@@ -306,8 +366,13 @@ function frontView(svg, lay) {
         rect(fx + 3, y0 + 3, fw - 6, h - 6, glass ? 'glass' : up ? 'frontU' : 'front');
         if (glass) for (let s = 1; s < 3; s++) line(fx + 12, y0 + (h * s) / 3, fx + fw - 12, y0 + (h * s) / 3, 'split');
         if (!gola && where !== 'none') {
-          const hx = n === 1 ? fx + fw - 50 : k === 0 ? fx + fw - 50 : fx + 50;
+          const hx = n === 1 ? (hinge === 'R' ? fx + 50 : fx + fw - 50) : k === 0 ? fx + fw - 50 : fx + 50;
           bar(hx, where === 'upper' ? y0 + 60 : y0 + h - 200, true);
+        }
+        // Одні двері з вибраним боком петель: пунктирний трикутник відкривання, вершина — на боці петель
+        if (n === 1 && hinge) {
+          const hxs = hinge === 'R' ? fx + fw - 12 : fx + 12, fxs = hinge === 'R' ? fx + 12 : fx + fw - 12;
+          line(fxs, y0 + 12, hxs, y0 + h / 2, 'swing'); line(fxs, y0 + h - 12, hxs, y0 + h / 2, 'swing');
         }
       }
     }
@@ -375,7 +440,7 @@ function frontView(svg, lay) {
       const L = m.k === 'L', fw = L ? w - P.cornerDepth : Math.min(w, m.f || 500);
       fronts(x, plinth, fw, fh, !L && m.n === 2 ? 2 : 1, false, 'lower');
       rect(x + fw, plinth, w - fw, lowH, 'cz');
-    } else fronts(x, plinth, w, fh, frontsOf(d, w, m.n), false, 'lower');
+    } else fronts(x, plinth, w, fh, frontsOf(d, w, m.n), false, 'lower', false, m.n === 1 ? m.h || 'L' : null);
     if (gola) {
       rect(x, plinth + lowH - GB, w, GB, 'gola');
       if (m.type === 'drawers' || m.type === 'drawers2' || m.type === 'hob') for (let k = 1; k < d.fronts; k++) rect(x, plinth + (fh * k) / d.fronts - 12, w, 24, 'gola');
@@ -411,7 +476,7 @@ function frontView(svg, lay) {
       rect(x + fw, upBottom, w - fw, upH, 'cz');
     } else if (m.type === 'lift') fronts(x, upBottom, w, upH, 2, true, 'none');
     else if (m.type === 'shelf') for (let k = 1; k < 3; k++) line(x + 6, upBottom + (upH * k) / 3, x + w - 6, upBottom + (upH * k) / 3, 'split');
-    else fronts(x, upBottom, w, upH, frontsOf(d, w, m.n), false, 'upper', d.glass);
+    else fronts(x, upBottom, w, upH, frontsOf(d, w, m.n), false, 'upper', d.glass, m.n === 1 ? m.h || 'L' : null);
     if (gola && m.type !== 'shelf') rect(x, upBottom, w, 18, 'gola');
   }
   // Друга половина кута на сусідній стіні: планка біля глухого кута, другий фасад Г-подібного (низ і верх)
@@ -426,7 +491,7 @@ function frontView(svg, lay) {
   // Порожнє місце внизу — червоним, з розміром посередині й під схемою
   for (const g of lay.gaps) {
     const x = ox[g.wall] + g.off + g.a, w = g.b - g.a;
-    rect(x, 0, w, lowTop, 'gap');
+    out.push(`<rect x="${x}" y="${Y(lowTop)}" width="${w}" height="${lowTop}" class="gap" data-gap="${lay.gaps.indexOf(g)}"/>`);
     out.push(`<text x="${x + w / 2}" y="${Y(plinth + lowH / 2)}" class="gt">${w >= 260 ? 'пусто ' : ''}${Math.round(w)}</text>`);
   }
   // Номери модулів — як у списках під схемою
@@ -445,6 +510,7 @@ function frontView(svg, lay) {
   dimV(DX + 330, 0, room, room);
   text(DX + 520, room - 40, `стеля`, 'dt');
   svg.innerHTML = STYLE + decorStyle() + out.join('');
+  svg.onclick = (e) => { const t = e.target.closest('[data-gap]'); if (t) fillGap(lay.gaps[+t.dataset.gap], lay); };
 }
 
 /** Вид зверху: стіни, нижні модулі й пенали (з номерами), верхні — пунктиром. */
@@ -479,7 +545,7 @@ function topView(svg, lay) {
   // Порожнє місце внизу — червоним із розміром
   for (const g of lay.gaps) {
     const w = lay.walls[g.wall], a = g.off + g.a, b = g.off + g.b;
-    poly([P2(w, a, 0), P2(w, b, 0), P2(w, b, 560), P2(w, a, 560)], 'gap');
+    poly([P2(w, a, 0), P2(w, b, 0), P2(w, b, 560), P2(w, a, 560)], `gap" data-gap="${lay.gaps.indexOf(g)}`);
     const c = P2(w, (a + b) / 2, 280);
     out.push(`<text x="${c[0]}" y="${c[1]}" class="gt">${Math.round(b - a)}</text>`);
   }
@@ -489,6 +555,7 @@ function topView(svg, lay) {
   });
   out.push(`<text x="${(x0 + x1) / 2}" y="${y1 - 60}" class="wl">▲ вхід · ви стоїте тут</text>`);
   svg.innerHTML = STYLE + decorStyle() + out.join('');
+  svg.onclick = (e) => { const t = e.target.closest('[data-gap]'); if (t) fillGap(lay.gaps[+t.dataset.gap], lay); };
 }
 
 function scheme() {
@@ -501,11 +568,12 @@ function scheme() {
   const freeL = lay.lowerEnd > lay.cap ? lay.cap - lay.lowerEnd : lay.cap - lay.lowerUsed, overU = lay.upperEnd - lay.capU;
   const bad = freeL < 0 || overU > 0;
   fit.className = 'k-fit' + (bad ? ' bad' : freeL <= 300 ? ' good' : '');
+  const hint = lay.gaps.some((g) => g.b - g.a >= 150) ? ' · натисніть на червоне, щоб додати туди модуль' : '';
   fit.textContent = freeL < 0
     ? `Не влазить: низ на ${-freeL} мм довший за стіни (${lay.lowerEnd} з ${lay.cap} мм)`
     : overU > 0
       ? `Верх не влазить на ${overU} мм — приберіть модуль або зменште ширину`
-      : `Низ і пенали: ${lay.lowerUsed} з ${lay.cap} мм${freeL ? ` · вільно ${freeL} мм` : ' · рівно в розмір'}`;
+      : `Низ і пенали: ${lay.lowerUsed} з ${lay.cap} мм${freeL ? ` · вільно ${freeL} мм` : ' · рівно в розмір'}${hint}`;
 }
 
 // ---------- Ціна (з воркера) ----------
@@ -751,7 +819,7 @@ function syncUpper() {
     const u = { type, w: m.w };
     if (o.tm) u.tm = true;
     if (type === 'corner') { u.n = o.nm ? o.n : corner ? (m.k === 'L' ? 2 : 1) : o.n || 1; if (o.nm) u.nm = true; if (corner && widened) u.w = P.cornerUp ?? 600; }
-    else if (o.n) u.n = o.n; // одні чи двоє дверей — вибір клієнта
+    else if (o.n) { u.n = o.n; if (o.h) u.h = o.h; } // одні чи двоє дверей і бік петель — вибір клієнта
     // Перший верхній після кута забирає різницю відступів (низ — глибина кута + планка, верх — 320): верх і низ закінчуються разом
     // Верхній кут вужчий за нижній: модуль перед ним забирає різницю, перший після кута — різницю відступів від кута
     // (низ — глибина кута + планка або плече Г, верх — 320 або плече Г), щоб верх і низ закінчувались разом
@@ -977,7 +1045,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') sheet.hidden = true; });
 
 function summaryLines() {
-  const list = (row) => S[row].map((m, i) => `${tag(row, m, i)} ${P[row][m.type]?.name || m.type} ${m.type === 'corner' ? (row === 'lower' ? (m.k === 'L' ? `Г ${m.w}×${m.w}, складні петлі` : `${m.w}, глухий, ${m.n === 2 ? 'двоє дверей' : 'одні двері'} (проріз ${m.f || 500})`) : m.n === 2 ? `Г ${m.w}×${m.w}, 2 фасади` : `${m.w}, глухий`) : m.w}${m.own || !widthsFor(row, m.type).includes(m.w) ? '*' : ''}`).join(', ') || '—';
+  const list = (row) => S[row].map((m, i) => `${tag(row, m, i)} ${P[row][m.type]?.name || m.type} ${m.type === 'corner' ? (row === 'lower' ? (m.k === 'L' ? `Г ${m.w}×${m.w}, складні петлі` : `${m.w}, глухий, ${m.n === 2 ? 'двоє дверей' : 'одні двері'} (проріз ${m.f || 500})`) : m.n === 2 ? `Г ${m.w}×${m.w}, 2 фасади` : `${m.w}, глухий`) : m.w}${m.type !== 'corner' && m.n ? (m.n === 2 ? ' (двоє дверей)' : ` (одні двері, петлі ${m.h === 'R' ? 'справа' : 'зліва'})`) : ''}${m.own || !widthsFor(row, m.type).includes(m.w) ? '*' : ''}`).join(', ') || '—';
   const on = Object.entries(S.options).filter(([k, v]) => v && P.options[k]).map(([k]) => P.options[k].name);
   const lay = layout(S, P, S.shape, lens());
   return [

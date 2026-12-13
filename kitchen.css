@@ -236,3 +236,10 @@ body.w-page.kb .k-main { padding-bottom: 50vh; }
 @media (prefers-reduced-motion: reduce) { .k-bar.ask .k-gate { animation: none; } }
 /* Кухня й тумби: монтаж — окремим рядком, не в сумі */
 .k-line-mount { color: var(--muted, #6b5a43); font-style: italic; border-top: 1px dashed var(--line, #e3d9c8); margin-top: 6px; padding-top: 6px; }
+
+/* Кухня: перетягування модулів за номер */
+.k-row .k-idx.k-grip { cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 3px rgba(168, 131, 76, .18); }
+.k-row.dragging { position: relative; z-index: 2; opacity: .85; }
+.k-row.dragging .k-idx.k-grip { cursor: grabbing; }
+.k-row.drop-before { box-shadow: 0 -3px 0 var(--gold); }
+.k-row.drop-after { box-shadow: 0 3px 0 var(--gold); }
