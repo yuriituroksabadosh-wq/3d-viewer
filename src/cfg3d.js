@@ -9,19 +9,21 @@ let frontsOn = true;
 
 async function lib() {
   if (!L) {
-    const [THREE, oc] = await Promise.all([import('three'), import('three/examples/jsm/controls/OrbitControls.js')]);
-    L = { THREE, OrbitControls: oc.OrbitControls };
+    const [THREE, oc, re] = await Promise.all([import('three'), import('three/examples/jsm/controls/OrbitControls.js'), import('three/examples/jsm/environments/RoomEnvironment.js')]);
+    L = { THREE, OrbitControls: oc.OrbitControls, RoomEnvironment: re.RoomEnvironment };
   }
   return L;
 }
 
 function init(host) {
-  const { THREE, OrbitControls } = L;
+  const { THREE, OrbitControls, RoomEnvironment } = L;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NeutralToneMapping; // ACES робив білий сірим
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const box = document.createElement('div');
   box.className = 'k-3d';
   box.append(renderer.domElement);
@@ -37,23 +39,40 @@ function init(host) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
-  scene.add(new THREE.HemisphereLight(0xfff8ee, 0xb8a98f, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.55;
+  pm.dispose();
+  scene.add(new THREE.HemisphereLight(0xfffaf2, 0xd9c9ad, 0.6));
+  const sun = new THREE.DirectionalLight(0xfff4e2, 2.3);
   sun.position.set(-2.5, 4, 5);
-  scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xfff2e0, 0.55);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  scene.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight(0xfff2e0, 0.35);
   fill.position.set(3, 2, -2);
   scene.add(fill);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0xe9e1d3, roughness: 1 }));
+  // Підлога невидима — лише тінь від меблів (фон дає CSS), без «диска»
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShadowMaterial({ color: 0x5c4c36, opacity: 0.22 }));
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   scene.add(floor);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.enablePan = false;
   controls.maxPolarAngle = Math.PI * 0.49;
-  const v = { host, box, bar, tip, renderer, scene, camera, controls, floor, model: null, fronts: null, mats: new Map(), texs: new Map(), size: null, raf: 0, key: '' };
-  const loop = () => { v.raf = 0; if (controls.update()) kick(); renderer.render(scene, camera); };
+  const v = { host, box, bar, tip, renderer, scene, camera, controls, floor, sun, model: null, fronts: null, mats: new Map(), texs: new Map(), size: null, raf: 0, key: '' };
+  const wp = new THREE.Vector3();
+  const loop = () => {
+    v.raf = 0;
+    if (controls.update()) kick();
+    for (const w of v.walls || []) { w.getWorldPosition(wp); w.visible = (camera.position.x - wp.x) * w.userData.n[0] + (camera.position.z - wp.z) * w.userData.n[1] > 0; }
+    renderer.render(scene, camera);
+  };
   const kick = () => { if (!v.raf) v.raf = requestAnimationFrame(loop); };
   v.kick = kick;
   controls.addEventListener('change', kick);
@@ -100,6 +119,11 @@ function fit(v, force) {
   v.controls.minDistance = r * 0.5;
   v.controls.maxDistance = r * 5 + 1;
   v.floor.scale.setScalar(Math.max(s.x, s.z) / 1000 * 1.3 + 0.6);
+  const R = Math.hypot(s.x, s.y, s.z) / 2000 + 0.3, sc = v.sun.shadow.camera;
+  v.sun.position.set(-R * 0.9, R * 1.8, R * 1.6);
+  v.sun.target.position.set(0, s.y / 2000, 0);
+  sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 0.05; sc.far = R * 5;
+  sc.updateProjectionMatrix();
   v.controls.update();
 }
 
@@ -111,7 +135,7 @@ function material(v, mat, deco) {
   if (v.mats.has(k)) return v.mats.get(k);
   let m;
   if (d) {
-    m = new THREE.MeshStandardMaterial({ color: d.c || '#d9cfbf', roughness: 0.75 });
+    m = new THREE.MeshStandardMaterial({ color: d.c || '#d9cfbf', roughness: 0.6 });
     if (d.img) {
       let t = v.texs.get(d.img);
       if (!t) {
@@ -123,10 +147,10 @@ function material(v, mat, deco) {
       m.map = t;
       m.color.set('#ffffff');
     }
-  } else if (mat === 'mirror') m = new THREE.MeshStandardMaterial({ color: '#dfe7ea', roughness: 0.08, metalness: 0.55 });
+  } else if (mat === 'mirror') m = new THREE.MeshStandardMaterial({ color: '#eef4f6', roughness: 0.12, metalness: 0.15, envMapIntensity: 1.6, emissive: '#c4d6de', emissiveIntensity: 0.45 }); // світле дзеркало, не сіра пляма
   else if (mat === 'lacobel') m = new THREE.MeshStandardMaterial({ color: '#f3efe7', roughness: 0.15 });
   else if (mat === 'glass') m = new THREE.MeshStandardMaterial({ color: '#cfe3ea', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55 });
-  else if (mat === 'wall') m = new THREE.MeshStandardMaterial({ color: '#f3eee6', roughness: 1 });
+  else if (mat === 'wall') m = new THREE.MeshStandardMaterial({ color: '#fbf7f0', roughness: 1 });
   else if (mat === 'back') m = new THREE.MeshStandardMaterial({ color: '#f1ebe1', roughness: 0.9 });
   else if (mat === 'metal') m = new THREE.MeshStandardMaterial({ color: '#b9bec3', roughness: 0.35, metalness: 0.7 });
   else if (mat === 'dark') m = new THREE.MeshStandardMaterial({ color: '#2b2b2b', roughness: 0.4, metalness: 0.5 });
@@ -160,7 +184,8 @@ export async function show3d(host, parts, deco, size) {
   }
   const model = new THREE.Group();
   const fronts = new THREE.Group();
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5c4c36, transparent: true, opacity: 0.35 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5c4c36, transparent: true, opacity: 0.4 });
+  const walls = [];
   const ox = -(size.cx ?? size.x / 2), oz = -(size.cz ?? size.z / 2);
   for (const p of parts) {
     const w = Math.max(1, p.w), h = Math.max(1, p.h), d = Math.max(1, p.d ?? p.z1 - p.z0);
@@ -178,6 +203,7 @@ export async function show3d(host, parts, deco, size) {
     // Кухня: центр у плані (cx, cz) і поворот уздовж стіни; інші — від лівого заднього кута
     if (p.cx !== undefined) { mesh.position.set(ox + p.cx, p.y + h / 2, oz + p.cz); mesh.rotation.y = p.rot || 0; }
     else mesh.position.set(ox + p.x + w / 2, p.y + h / 2, oz + p.z0 + d / 2);
+    if (p.n) { mesh.userData.n = p.n; walls.push(mesh); } else { mesh.castShadow = true; mesh.receiveShadow = true; }
     (p.front ? fronts : model).add(mesh);
   }
   model.add(fronts);
@@ -185,6 +211,7 @@ export async function show3d(host, parts, deco, size) {
   V.scene.add(model);
   V.model = model;
   V.fronts = fronts;
+  V.walls = walls;
   V.size = size;
   applyFronts(V);
   resize(V);

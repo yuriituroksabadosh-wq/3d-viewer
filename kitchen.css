@@ -361,7 +361,7 @@ body { font-size: 16px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .h-tile, .k-chip { transition: none; } }
 
 /* 3D-перегляд у конструкторах */
-.k-3d { position: relative; height: 300px; border-radius: 14px; overflow: hidden; background: radial-gradient(120% 90% at 50% 10%, #fffdf8 0%, #efe6d6 100%); }
+.k-3d { position: relative; height: 300px; border-radius: 14px; overflow: hidden; background: linear-gradient(180deg, #fffdf9 0%, #f8f2e8 58%, #eadfcb 100%); }
 .k-3d[hidden] { display: none; }
 .k-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .k-3d-bar { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }

@@ -597,16 +597,16 @@ function parts3d(lay) {
   };
   for (const r of R) {
     const c = r.cls.split(' ')[0];
-    if (c === 'wall') put(r, -20, 0, 'wall');
+    if (c === 'wall') put(r, -20, 0, 'wall', { n: lay.walls[wallOf(r)].n });
     else if (c === 'body' || c === 'shelf' || c === 'frz') put(r, 0, bodyDepth(r), c === 'frz' ? '#e4e6e8' : 'c');
     else if (c === 'front' || c === 'frontU' || c === 'glass') { const d = depthAt(r); put(r, d + 1, d + 19, c === 'glass' ? 'glass' : c === 'frontU' ? 'u' : 'f', { front: true }); }
     else if (c === 'hdl') { const d = depthAt(r); put(r, d + 19, d + 40, 'dark', { front: true }); }
-    else if (c === 'gola') { const d = depthAt(r); put(r, d - 22, d, 'dark'); }
+    else if (c === 'gola') { const d = depthAt(r); put(r, d - 22, d + 0.6, 'dark'); } // трохи вперед корпусу — без мерехтіння
     else if (c === 'appl' || c === 'aplL') {
       if (r.h <= 20 && r.y >= g.lowTop - 2) put(r, 60, 540, 'dark'); // варильна на стільниці
       else { const d = depthAt(r); put(r, d - 2, d + 16, c === 'aplL' ? '#6b6b6b' : 'dark'); }
     }
-    else if (c === 'top') put(r, 0, 600, '#c9c1b4');
+    else if (c === 'top') put(r, 0, 600, '#e2d6c2');
     else if (c === 'sinkB') put({ ...r, y: g.lowTop, h: 3 }, 90, 470, '#8f959b');
     else if (c === 'corn') put(r, 0, 340, 'f');
   }
