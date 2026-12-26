@@ -38,13 +38,16 @@ await tg('setMyCommands', {
 });
 
 // Що клієнт бачить ще ДО «Запустити» і кнопка «Меню» (ліворуч від поля вводу) — у всіх чатах.
-// Не web_app: така кнопка одна й відкривала б лише кухню; список команд веде і на кухню, і на шафу.
-console.log('3/3 Опис бота і кнопка «Меню»…');
+// Кнопка біля поля вводу — «М3»: відкриває головну (home.html) з усіма конструкторами.
+// Головна відкривається з initData, і він зберігається при переході в конструктор — ціну видно.
+// Команди (/kitchen, /wardrobe, /cabinet) лишаються: їх видно, якщо набрати «/».
+const HOME_URL = `https://yuriituroksabadosh-wq.github.io/3d-viewer/home.html?v=${Date.now().toString(36)}`;
+console.log('3/3 Опис бота і кнопка «М3»…');
 const checks = [
   await tg('setMyCommands', { commands: CLIENT_COMMANDS }),
-  await tg('setMyDescription', { description: 'М3 — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n🚪 Зберіть шафу-купе чи розпашну — теж з ціною.\n🗄 Комод, тумба приліжкова, підвісна чи у ванну — теж з ціною.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nНатисніть «Запустити» ↓' }),
+  await tg('setMyDescription', { description: 'М3 — меблі на замовлення.\n\n🧮 Порахуйте кухню за хвилину: оберіть модулі, фасади й стільницю — ціна одразу.\n🚪 Зберіть шафу-купе чи розпашну — теж з ціною.\n🗄 Комод, тумба приліжкова, підвісна чи у ванну — теж з ціною.\n✉️ Або напишіть менеджеру з будь-яким питанням.\n\nУсе в одному місці — кнопка «М3» біля поля вводу. Натисніть «Запустити» ↓' }),
   await tg('setMyShortDescription', { short_description: 'М3: прорахунок кухні, шафи й тумб за хвилину і зв\'язок з менеджером.' }),
-  await tg('setChatMenuButton', { menu_button: { type: 'commands' } }),
+  await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'М3', web_app: { url: HOME_URL } } }),
 ];
 for (const c of checks) if (!c.ok) console.error('Telegram: ' + c.description);
 

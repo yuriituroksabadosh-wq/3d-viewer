@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>М3 — меблі на замовлення</title>
+    <meta name="description" content="Порахуйте кухню, шафу чи комод за хвилину — ціна одразу, без дзвінків." />
+    <link rel="icon" type="image/png" href="/src/assets/logo-m3-round-128.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#15120f" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="kitchen.css" />
+  </head>
+  <body class="h-page">
+    <header class="h-hero">
+      <img class="h-logo" src="/src/assets/logo-m3-round.png" alt="М3" width="112" height="112" />
+      <h1>Меблі, які спочатку бачите — потім замовляєте</h1>
+      <p>Зберіть кухню, шафу чи комод під свої розміри. Ціна — одразу, без дзвінків і очікування.</p>
+    </header>
+
+    <main class="h-main">
+      <div id="resume" class="h-resume" hidden></div>
+
+      <h2 class="h-cap">Що будемо рахувати?</h2>
+      <nav class="h-tiles" aria-label="Конструктори">
+        <a class="h-tile" href="kitchen.html" data-key="m3-kitchen-2">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="30" width="52" height="24" rx="2"/><path d="M6 38h52M23 30v24M40 30v24"/><rect x="8" y="10" width="20" height="12" rx="1.5"/><rect x="36" y="10" width="20" height="12" rx="1.5"/><path d="M30 30v-4h4"/></svg>
+          <span><b>Кухня</b><small>Пряма, кутова чи П-подібна — з модулів</small></span>
+          <i aria-hidden="true">→</i>
+        </a>
+        <a class="h-tile" href="wardrobe.html" data-key="m3-wardrobe-1">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="6" width="44" height="52" rx="2"/><path d="M32 6v52M10 14h44"/><path d="M27 34v6M37 34v6"/></svg>
+          <span><b>Шафа</b><small>Купе чи розпашна, з антресоллю</small></span>
+          <i aria-hidden="true">→</i>
+        </a>
+        <a class="h-tile" href="cabinet.html" data-key="m3-cabinet-1">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="14" width="48" height="36" rx="2"/><path d="M8 26h48M8 38h48M27 20h10M27 32h10M27 44h10M13 50v6M51 50v6"/></svg>
+          <span><b>Тумби і комоди</b><small>Комод, приліжкова, підвісна, у ванну</small></span>
+          <i aria-hidden="true">→</i>
+        </a>
+      </nav>
+
+      <section class="h-card">
+        <h2>Як це працює</h2>
+        <ol class="h-steps">
+          <li><b>Збираєте і бачите ціну</b><span>Розміри, фасади, наповнення — ціна оновлюється одразу.</span></li>
+          <li><b>Надсилаєте заявку</b><span>Менеджер напише вам тут, у Telegram, і уточнить деталі.</span></li>
+          <li><b>Замір і 3D-проєкт</b><span>Отримуєте 3D-модель, кошторис і договір — відкриваються в цьому ж чаті.</span></li>
+          <li><b>Виготовлення і монтаж</b><span>Робимо за погодженим проєктом, без сюрпризів.</span></li>
+        </ol>
+      </section>
+
+      <section class="h-card h-why">
+        <div><b>3D до виробництва</b><span>Крутите й відкриваєте дверцята ще до замовлення</span></div>
+        <div><b>Фурнітура Blum і Muller</b><span>Петлі й шухляди з дотягувачами</span></div>
+        <div><b>Усе в Telegram</b><span>Ціна, проєкт, КП і договір — в одному чаті</span></div>
+      </section>
+
+      <button id="home-add" class="h-add" type="button" hidden>📌 Додати М3 на екран телефона</button>
+    </main>
+
+    <footer class="h-bar">
+      <a id="manager" class="k-btn h-mgr" href="https://t.me/turok_yura">✉️ Написати менеджеру</a>
+    </footer>
+
+    <script type="module" src="/src/home.js"></script>
+  </body>
+</html>
