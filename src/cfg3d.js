@@ -64,6 +64,7 @@ function init(host) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.enablePan = false;
+  controls.rotateSpeed = 0.6; // на телефоні крутилось надто різко
   controls.maxPolarAngle = Math.PI * 0.49;
   const v = { host, box, bar, tip, renderer, scene, camera, controls, floor, sun, model: null, fronts: null, mats: new Map(), texs: new Map(), size: null, raf: 0, key: '' };
   const wp = new THREE.Vector3();
@@ -235,7 +236,8 @@ export function fromFront(inside, front, D) {
   const add = (r, z0, z1, mat, extra = {}) => parts.push({ x: r.x, y: r.y, w: r.w, h: r.h, z0, z1, mat, ...extra });
   for (const r of inside) {
     const c = r.cls;
-    if (c === 'pan') add(r, 0, D, r.mat || 'c');
+    if (c === 'pan strip') add(r, D - 18, D, r.mat || 'c'); // планка спереду, товщина ДСП
+    else if (c === 'pan') add(r, 0, D, r.mat || 'c');
     else if (c === 'back') add(r, 0, 4, 'back');
     else if (c === 'plinth') add(r, D - 78, D - 60, r.mat || 'c');
     else if (c === 'drw') add(r, D - 50, D - 32, r.mat || 'c');

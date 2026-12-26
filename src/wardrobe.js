@@ -139,7 +139,8 @@ function draw(svg, view) {
   line(-220, 0, W + 220, 0, 'floor');
   // Розмір фасаду в центрі дверей; на вузьких — вертикально
   const size = (x, y, w, h) => text(x + w / 2, y + h / 2, `${Math.round(w)}×${Math.round(h)}`, 'ds', w < 520);
-  const pan = (x, y, w, h, f = fc) => rect(x, y, w, h, 'pan', ` style="fill:${f}"`);
+  const pan = (x, y, w, h, f = fc, cls = 'pan') => rect(x, y, w, h, cls, ` style="fill:${f}"`);
+  const strip = (x, y, w, h, f = fc) => pan(x, y, w, h, f, 'pan strip'); // планка: видно спереду, у глибину — ДСП 18
   // Корпуси: боковини, цоколь, дах, дно (основний і антресоль)
   const boxes = () => {
     if (lay.sides) { pan(bx0, 0, T, mainTop); pan(bx0 + BW - T, 0, T, mainTop); }
@@ -157,13 +158,15 @@ function draw(svg, view) {
   // Обрамлення (зліва, справа, зверху) і фасадні боковини — видно спереду в обох видах
   const trims = () => {
     if (lay.sf) { pan(lay.fw, 0, lay.sf, topY, fd); pan(W - lay.fw - lay.sf, 0, lay.sf, topY, fd); }
-    if (lay.fw) { pan(0, 0, lay.fw, H, fd); pan(W - lay.fw, 0, lay.fw, H, fd); pan(lay.fw, H - lay.fw, W - 2 * lay.fw, lay.fw, fd); }
+    // 18 мм — панелі на всю глибину; планка від 70 — смуга ДСП 18 спереду
+    const fr = c.frame === 'f70' ? strip : pan;
+    if (lay.fw) { fr(0, 0, lay.fw, H, fd); fr(W - lay.fw, 0, lay.fw, H, fd); fr(lay.fw, H - lay.fw, W - 2 * lay.fw, lay.fw, fd); }
   };
   // Відкриті секції (без фасаду) — на виді «Двері» видно полиці
   const openSecs = () => {
     for (const s of lay.sections) if (s.open) {
       rect(s.x, y0, s.w, lay.Hi, 'back');
-      for (const y of s.shelves) { pan(s.x, y, s.w, T); if (s.stiff) pan(s.x, y - 70, s.w, 70); } // широка — планка 70 спереду
+      for (const y of s.shelves) { pan(s.x, y, s.w, T); if (s.stiff) strip(s.x, y - 70, s.w, 70); } // широка — планка 70 спереду
     }
     if (antH) for (const s of lay.antSections) if (s.open) rect(s.x, mainTop + T, s.w, antH - 2 * T, 'back');
   };
@@ -176,7 +179,7 @@ function draw(svg, view) {
     for (const x of lay.aparts) pan(x, mainTop + T, T, antH - 2 * T); // стійки — від дна до даху
     for (const s of lay.sections) {
       for (const u of s.subs) { // частини між стійками
-        for (const y of s.shelves) { pan(u.x, y, u.w, T); if (s.stiff) pan(u.x, y - 70, u.w, 70); } // широка — планка 70 спереду
+        for (const y of s.shelves) { pan(u.x, y, u.w, T); if (s.stiff) strip(u.x, y - 70, u.w, 70); } // широка — планка 70 спереду
         for (const y of s.rods) {
           line(u.x + 20, y, u.x + u.w - 20, y, 'rod');
           const k = Math.max(2, Math.floor(u.w / 110));
