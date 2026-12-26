@@ -27,8 +27,9 @@ export function layoutW(c) {
   const kupe = c.type === 'kupe';
   const fw = frameOf(c);
   const sf = c.sidesF ? T : 0; // накладні фасадні боковини
-  const sides = c.mount !== 'niche' || fw > 0 || sf > 0; // свої боковини корпусу (у ніші без обрамлення — стіни)
-  const back = c.mount !== 'niche'; // задня стінка ХДФ (у ніші — стіна)
+  // Ніша нічого не міняє в конструкції: свої боковини й задня стінка завжди, стіни лише малюються довкола
+  const sides = true;
+  const back = true;
   const bx0 = fw + sf; // ліва грань корпусу
   const BW = c.W - 2 * bx0; // ширина корпусу
   const topY = c.H - fw; // верх модулів (під верхньою планкою)

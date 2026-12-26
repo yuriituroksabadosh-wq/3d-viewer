@@ -151,7 +151,7 @@ function material(v, mat, deco) {
   } else if (mat === 'mirror') m = new THREE.MeshStandardMaterial({ color: '#eef4f6', roughness: 0.12, metalness: 0.15, envMapIntensity: 1.6, emissive: '#c4d6de', emissiveIntensity: 0.45 }); // світле дзеркало, не сіра пляма
   else if (mat === 'lacobel') m = new THREE.MeshStandardMaterial({ color: '#f3efe7', roughness: 0.15 });
   else if (mat === 'glass') m = new THREE.MeshStandardMaterial({ color: '#cfe3ea', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55 });
-  else if (mat === 'wall') m = new THREE.MeshStandardMaterial({ color: '#fbf7f0', roughness: 1 });
+  else if (mat === 'wall') m = new THREE.MeshStandardMaterial({ color: '#ebe2d3', roughness: 1 }); // стіни трохи темніші за меблі, щоб читались
   else if (mat === 'back') m = new THREE.MeshStandardMaterial({ color: '#f1ebe1', roughness: 0.9 });
   else if (mat === 'metal') m = new THREE.MeshStandardMaterial({ color: '#b9bec3', roughness: 0.35, metalness: 0.7 });
   else if (mat === 'dark') m = new THREE.MeshStandardMaterial({ color: '#2b2b2b', roughness: 0.4, metalness: 0.5 });
@@ -243,6 +243,11 @@ export function fromFront(inside, front, D) {
     else if (c === 'drw') add(r, D - 50, D - 32, r.mat || 'c');
     else if (c === 'hdl') add(r, D - 32, D - 22, 'dark');
     else if (c === 'leg') { add(r, D - 90, D - 50, 'dark'); add(r, 50, 90, 'dark'); }
+    else if (c === 'wallN') { // стіни ніші: бокові й задня; ховаються, коли дивишся з-за них
+      const L = r.x < 0;
+      add(r, -60, D + 80, 'wall', { n: L ? [1, 0] : [-1, 0] });
+      if (L) add({ x: r.x, y: r.y, w: 0, h: r.h }, -60, -20, 'wall', { wallBack: true, n: [0, 1] });
+    }
     else if (c === 'rod') parts.push({ x: r.x, y: r.y - 12, w: r.w, h: 24, z0: D / 2 - 12, z1: D / 2 + 12, rod: true });
   }
   for (const r of front) {
@@ -252,5 +257,7 @@ export function fromFront(inside, front, D) {
     else if (c === 'prof') add(r, D + 1 + dz, D + 23 + dz, r.mat || 'metal', { front: true });
     else if (c === 'hdl') add(r, D + 20 + dz, D + 42 + dz, 'dark', { front: true });
   }
+  const bw = parts.find((p) => p.wallBack), rw = parts.find((p) => p.mat === 'wall' && p.n && p.n[0] < 0);
+  if (bw && rw) bw.w = rw.x + rw.w - bw.x;
   return parts;
 }
