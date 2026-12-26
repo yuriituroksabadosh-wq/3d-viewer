@@ -5,6 +5,7 @@ import P from './wardrobe-prices.json';
 import KP from './kitchen-prices.json';
 import { layoutW, swingDoors, kupeDoors, kupeDoorRange, autofillW, SH_TYPES, DOOR_MAX } from './wardrobe-calc.js';
 import { NOTIFY_URL } from './notify.js';
+import { show3d, hide3d, fromFront } from './cfg3d.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
 import { brandHeader } from './brand-pdf.js';
 
@@ -112,8 +113,14 @@ function draw(svg, view) {
   const lay = layoutW(c);
   const out = [];
   const Y = (y) => -y;
-  const rect = (x, y, w, h, cls, extra = '') => out.push(`<rect x="${x}" y="${Y(y + h)}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" class="${cls}"${extra}/>`);
-  const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}" class="${cls}"/>`);
+  const rect = (x, y, w, h, cls, extra = '') => {
+    out.push(`<rect x="${x}" y="${Y(y + h)}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" class="${cls}"${extra}/>`);
+    if (SINK) SINK.push({ x, y, w, h, cls, dz: Z3, mat: extra.includes(fd) ? 'f' : extra.includes(fc) ? 'c' : (extra.match(/fill:(#[0-9a-fA-F]{3,6})/) || [])[1] });
+  };
+  const line = (x1, y1, x2, y2, cls) => {
+    out.push(`<line x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}" class="${cls}"/>`);
+    if (SINK && cls === 'rod') SINK.push({ x: x1, y: y1, w: x2 - x1, h: 0, cls });
+  };
   const text = (x, y, t, cls = 'dt', rot = false) => out.push(`<text x="${x}" y="${Y(y)}" class="${cls}"${rot ? ` transform="rotate(-90 ${x} ${Y(y)})"` : ''}>${t}</text>`);
   const id = `w${++svgSeq}`;
   let defs = MIRROR;
@@ -208,6 +215,7 @@ function draw(svg, view) {
     for (let i = 0; i < kd.n; i++) {
       const x = kd.x0 + i * (kd.w - 30);
       const f = S.fills[i] || 'dsp';
+      Z3 = (i % 2) * 26; // дві рейки купе
       door(x, kd.y, kd.h, f);
       size(x, kd.y, kd.w, kd.h);
     }
@@ -236,8 +244,20 @@ function draw(svg, view) {
   return lay;
 }
 
+
+// ---------- 3D ----------
+// Під час 3D-зйомки draw() складає свої прямокутники сюди (Z3 — зсув дверей купе по рейках)
+let SINK = null, Z3 = 0;
+function capture(view) {
+  SINK = [];
+  try { draw(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), view); return SINK; } finally { SINK = null; Z3 = 0; }
+}
+
 function scheme() {
-  const lay = draw($('scheme'), S.view);
+  const v3 = S.view === '3d';
+  const lay = draw($('scheme'), v3 ? 'inside' : S.view);
+  if (v3) show3d($('scheme'), fromFront(capture('inside'), capture('doors'), S.D), { c: carcDecor(), f: decor() }, { x: S.W, y: S.H, z: S.D + 50 });
+  else hide3d();
   const fit = $('fit');
   const sn = lay.sections.length;
   const narrow = lay.sections.filter((s) => s.w < 300);
@@ -556,7 +576,7 @@ function render() {
   S.W = clamp(S.W, 800, 4800, 2400);
   S.H = clamp(S.H, 1800, 3000, 2600);
   S.D = clamp(S.D, 350, 800, 600);
-  chips($('view'), [['inside', 'Наповнення'], ['doors', 'Двері']], () => S.view, (k) => { S.view = k; });
+  chips($('view'), [['inside', 'Наповнення'], ['doors', 'Двері'], ['3d', '3D']], () => S.view, (k) => { S.view = k; });
   chips($('type'), Object.entries(P.types).map(([k, v]) => [k, v.name]), () => S.type, (k) => {
     if (S.type !== k) { if (k === 'kupe' && S.D < 550) S.D = 600; if (k === 'swing' && S.D === 600) S.D = 580; }
     S.type = k;

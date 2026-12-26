@@ -5,6 +5,7 @@ import P from './cabinet-prices.json';
 import KP from './kitchen-prices.json';
 import { KINDS, layoutC, frontsC, autofillC } from './cabinet-calc.js';
 import { NOTIFY_URL } from './notify.js';
+import { show3d, hide3d, fromFront } from './cfg3d.js';
 import { pdfFromCanvases } from './pdf-jpeg.js';
 import { brandHeader } from './brand-pdf.js';
 
@@ -95,7 +96,10 @@ function draw(svg, view) {
   const lay = layoutC(c);
   const out = [];
   const Y = (y) => -y;
-  const rect = (x, y, w, h, cls, extra = '') => out.push(`<rect x="${x}" y="${Y(y + h)}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" class="${cls}"${extra}/>`);
+  const rect = (x, y, w, h, cls, extra = '') => {
+    out.push(`<rect x="${x}" y="${Y(y + h)}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" class="${cls}"${extra}/>`);
+    if (SINK) SINK.push({ x, y, w, h, cls, dz: Z3, mat: extra.includes(fd) ? 'f' : extra.includes(fc) ? 'c' : (extra.match(/fill:(#[0-9a-fA-F]{3,6})/) || [])[1] });
+  };
   const line = (x1, y1, x2, y2, cls) => out.push(`<line x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}" class="${cls}"/>`);
   const text = (x, y, t, cls = 'dt', rot = false) => out.push(`<text x="${x}" y="${Y(y)}" class="${cls}"${rot ? ` transform="rotate(-90 ${x} ${Y(y)})"` : ''}>${t}</text>`);
   const id = `c${++svgSeq}`;
@@ -130,7 +134,7 @@ function draw(svg, view) {
     const sh = lay.topOver ? lay.Hb - T : lay.Hb; // під накладною кришкою боковини нижчі
     pan(0, base, T, sh); pan(W - T, base, T, sh);
     pan(T, base, Wi, T);
-    if (lay.topOver) out.push(`<rect x="-4" y="${Y(H)}" width="${W + 8}" height="${T}" class="pan" style="fill:${fc}"/>`); // накладна кришка (ДСП корпусу)
+    if (lay.topOver) rect(-4, H - T, W + 8, T, 'pan', ` style="fill:${fc}"`); // накладна кришка (ДСП корпусу)
     else pan(T, H - T, Wi, T); // дах (у ванній — царги під умивальник)
   };
   if (view === 'inside') {
@@ -179,8 +183,20 @@ function draw(svg, view) {
   return lay;
 }
 
+
+// ---------- 3D ----------
+// Під час 3D-зйомки draw() складає свої прямокутники сюди (Z3 — зсув дверей купе по рейках)
+let SINK = null, Z3 = 0;
+function capture(view) {
+  SINK = [];
+  try { draw(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), view); return SINK; } finally { SINK = null; Z3 = 0; }
+}
+
 function scheme() {
-  const lay = draw($('scheme'), S.view);
+  const v3 = S.view === '3d';
+  const lay = draw($('scheme'), v3 ? 'inside' : S.view);
+  if (v3) show3d($('scheme'), fromFront(capture('inside'), capture('front'), S.D), { c: carcDecor(), f: decor() }, { x: S.W, y: S.H, z: S.D + 50 });
+  else hide3d();
   const fit = $('fit');
   const narrow = lay.sections.filter((s) => s.w < 200);
   const wide = lay.sections.find((s) => s.type !== 'open' && s.type !== 'door' && s.w > 1200);
@@ -480,7 +496,7 @@ function render() {
   S.W = clamp(S.W, K.W[0], K.W[1], K.def.W);
   S.H = clamp(S.H, K.H[0], K.H[1], K.def.H);
   S.D = clamp(S.D, K.D[0], K.D[1], K.def.D);
-  chips($('view'), [['front', 'Фасади'], ['inside', 'Наповнення']], () => S.view, (k) => { S.view = k; });
+  chips($('view'), [['front', 'Фасади'], ['inside', 'Наповнення'], ['3d', '3D']], () => S.view, (k) => { S.view = k; });
   chips($('kind'), Object.entries(P.kinds).map(([k, v]) => [k, v.name]), () => S.kind, (k) => {
     if (S.kind === k) return;
     S.kind = k;
