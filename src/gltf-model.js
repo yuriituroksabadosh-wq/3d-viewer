@@ -664,6 +664,19 @@ export async function loadGltfModel(buffer, title) {
   if (info && Array.isArray(info.fasteners)) addFasteners(gltf.scene, info.fasteners);
 
 
+  // Модулі, покладені в шар «Заміри» (буває: верхні модулі в «Замірах»), — це меблі, а не кімната:
+  // блок у «Замірах», де є фасад або дві боковини, рахуємо як звичайні меблі (фасади відчиняються)
+  const furnInRoom = new Set();
+  gltf.scene.traverse((o) => {
+    if (!isRoomName(splitName(o.name).title.toLowerCase()) || o.parent && hasAncestor(o.parent, isRoomName)) return;
+    for (const c of o.children) {
+      let fac = 0, sides = 0;
+      c.traverse((n) => { const t = splitName(n.name).title.toLowerCase(); if (isFacadeName(t)) fac++; else if (/^(бок|боковина)\b/.test(t)) sides++; });
+      if (fac || sides >= 2) furnInRoom.add(c);
+    }
+  });
+  const inFurn = (node) => { for (let o = node; o; o = o.parent) if (furnInRoom.has(o)) return true; return false; };
+
   // Сітки → деталі (поки що оригінальні сітки файлу)
   const byNode = new Map();
   gltf.scene.traverse((obj) => {
@@ -674,7 +687,7 @@ export async function loadGltfModel(buffer, title) {
       part = {
         node,
         name: splitName(node.name),
-        key: hasAncestor(node, isRoomName) ? 'room' : hasAncestor(node, isFacadeName) ? 'facade' : 'corpus',
+        key: hasAncestor(node, isRoomName) && !inFurn(node) ? 'room' : hasAncestor(node, isFacadeName) ? 'facade' : 'corpus',
         source: [],
         meshes: [],
         box: new THREE.Box3(),
@@ -869,6 +882,20 @@ export async function loadGltfModel(buffer, title) {
   for (const rec of meshes) {
     for (const m of [].concat(rec.mesh.material)) {
       if ('metalness' in m && m.metalness > 0.5 && !/хром|нікел|метал|сталь/i.test(m.name)) m.metalness = 0;
+      // Скло: текстура БАЗИСу «Скло фасадне» блакитна й непрозора — виходила бірюзова плита.
+      // Звичайне скло — майже нейтральне й напівпрозоре; тоноване (графіт, бронза…) — свій відтінок, темніше
+      if (/скло|стекло/i.test(m.name) && !/дзеркал|зеркал/i.test(m.name) && 'opacity' in m && !m.userData.glassFixed) {
+        m.userData.glassFixed = true;
+        const tinted = /графіт|графит|бронз|чорн|черн|сір|сер|тон/i.test(m.name);
+        m.map = null;
+        if (!tinted) m.color.set(0xeef2f0);
+        m.transparent = true;
+        m.opacity = tinted ? 0.7 : 0.35;
+        m.roughness = 0.08;
+        m.metalness = 0;
+        m.depthWrite = false;
+        m.needsUpdate = true;
+      }
     }
   }
 
@@ -876,18 +903,23 @@ export async function loadGltfModel(buffer, title) {
   const openers = findOpeners(parts);
   // Стартовий вид — з боку, куди дивляться фасади (кухня може стояти до осі Z спиною, і тоді
   // камера «спереду» бачила б лише стіну). Напрям — середній «назовні» фасадів, зважений площею
-  {
-    const sum = new THREE.Vector3();
-    for (const op of openers) {
-      const s = op.facade.size;
-      sum.addScaledVector(op.dir, Math.max(s.x, s.z) * s.y);
+  // Не середнє: у П-подібній кухні фасади крил дивляться один на одного й гасять одне одного.
+  // Перебираємо 16 напрямків: плюс за кожен фасад, що дивиться на камеру, великий мінус — за спини шаф.
+  if (openers.length) {
+    let best = null, bestS = -Infinity;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+      let sc = 0;
+      for (const op of openers) {
+        const fs = op.facade.size, w = Math.max(fs.x, fs.z) * fs.y;
+        const d = op.dir.x * dx + op.dir.z * dz;
+        sc += w * (d > 0 ? d : 3 * d);
+      }
+      if (sc > bestS + 1e-6) { bestS = sc; best = [dx, dz]; }
     }
-    sum.y = 0;
-    if (sum.lengthSq() > 1) {
-      sum.normalize();
-      // Трохи збоку (як було: −0,25 по горизонталі) і згори
-      bounds.viewDir = [sum.x - 0.25 * sum.z, 0.3, sum.z + 0.25 * sum.x];
-    }
+    const [dx, dz] = best;
+    // Трохи збоку (як було: −0,25 по горизонталі) і згори
+    bounds.viewDir = [dx - 0.25 * dz, 0.3, dz + 0.25 * dx];
   }
   for (const op of openers) {
     // Усе, що рухається разом із фасадом, і розбирається разом з ним
