@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 
 // Модель з БАЗИСу у форматі GLB (конвертується з .dae скриптом tools/convert-dae.mjs).
 // Одиниці файлу — мм, вісь Y вгору (як і в JSON-моделях).
@@ -1085,15 +1086,16 @@ export async function loadGltfModel(buffer, title) {
 
   // ---- LED-підсвітка: стрічки («LED…стрічка») і розсіювачі («лінза/розсіювач») ----
   // Тони: теплий 3000 К, нейтральний 4000 К, холодний 6000 К. Початковий — з назви матеріалу стрічки.
+  // power — яскравість смуги світла (RectAreaLight), однакова на будь-якій довжині стрічки
   const LED_TONES = {
-    warm: { glow: 0xffc27a, light: 0xffa850, power: 900 },
-    neutral: { glow: 0xfff6e8, light: 0xfff1dc, power: 1100 },
-    cold: { glow: 0xd6e6ff, light: 0x9fc2ff, power: 1300 },
+    warm: { glow: 0xffc27a, light: 0xffb060, power: 60 },
+    neutral: { glow: 0xfff6e8, light: 0xfff1dc, power: 60 },
+    cold: { glow: 0xd6e6ff, light: 0xb8d2ff, power: 65 },
   };
   let ledOn = false;
   let ledTone = 'warm';
-  const ledStripMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3, roughness: 0.4 });
-  const ledLensMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.3 });
+  const ledStripMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 6, roughness: 0.4 });
+  const ledLensMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3, roughness: 0.3 });
   const ledParts = new Set();
   let stripName = '';
   for (const rec of meshes) {
@@ -1111,11 +1113,51 @@ export async function loadGltfModel(buffer, title) {
     else if (/нейтрал|денн/i.test(stripName)) ledTone = 'neutral';
   }
   const defaultLedTone = ledTone;
-  // Джерело світла біля кожної деталі з підсвіткою (щоб світло падало на полиці й фасади)
+  // Світло — смугою на всю довжину стрічки (RectAreaLight), у бік, куди світить профіль:
+  // до лінзи-розсіювача, а без неї — з-під шафи вниз, у цоколі вгору, збоку — всередину меблів.
+  // (Раніше була одна точка в центрі стрічки — тьмяна пляма посередині, а не смуга світла.)
   const ledLights = [];
-  for (const p of ledParts) {
-    const l = new THREE.PointLight(0xffffff, 0, 1100, 1);
-    l.position.copy(p.box.getCenter(new THREE.Vector3()));
+  if (ledParts.size) RectAreaLightUniformsLib.init();
+  const ledRole = (p) => (p.meshes.some((r) => r.led === 'strip') ? 'strip' : 'lens');
+  const strips = [...ledParts].filter((p) => ledRole(p) === 'strip');
+  const lenses = [...ledParts].filter((p) => ledRole(p) === 'lens');
+  const furnC = box.getCenter(new THREE.Vector3());
+  const axisV = (k, sgn = 1) => new THREE.Vector3(k === 'x' ? sgn : 0, k === 'y' ? sgn : 0, k === 'z' ? sgn : 0);
+  for (const p of (strips.length ? strips : lenses)) {
+    const c = p.box.getCenter(new THREE.Vector3());
+    const sz = p.size;
+    const ks = ['x', 'y', 'z'].sort((a, b) => sz[b] - sz[a]);
+    const long = ks[0];
+    if (sz[long] < 80) continue;
+    // Напрям: до найближчої лінзи (вона перед стрічкою), інакше — за правилом
+    let dir = null;
+    let bestD = 80;
+    for (const l of lenses) {
+      const lc = l.box.getCenter(new THREE.Vector3());
+      const off = lc.clone().sub(c);
+      off[long] = 0; // уздовж стрічки не зважаємо
+      const d = off.length();
+      if (d > 0.5 && d < bestD) { bestD = d; dir = off; }
+    }
+    if (dir) {
+      const k = ['x', 'y', 'z'].filter((a) => a !== long).sort((a, b) => Math.abs(dir[b]) - Math.abs(dir[a]))[0];
+      dir = axisV(k, Math.sign(dir[k]) || -1);
+    } else {
+      const cross = ks.slice(1); // дві короткі осі
+      if (cross.includes('y')) dir = axisV('y', c.y < 300 ? 1 : -1);
+      else {
+        // Збоку (вітрина, пенал) — всередину свого блоку: до центру блоку по тій осі, де він ширший від стрічки
+        const own = new THREE.Box3();
+        for (const q of parts) if (q.group === p.group && !ledParts.has(q)) own.union(q.box);
+        const gc = own.isEmpty() ? furnC : own.getCenter(new THREE.Vector3());
+        const k = Math.abs(gc[cross[0]] - c[cross[0]]) >= Math.abs(gc[cross[1]] - c[cross[1]]) ? cross[0] : cross[1];
+        dir = axisV(k, Math.sign(gc[k] - c[k]) || 1);
+      }
+    }
+    const l = new THREE.RectAreaLight(0xffffff, 0, Math.max(30, sz[ks[1]] * 4), sz[long]);
+    l.position.copy(c).addScaledVector(dir, 6);
+    l.up.copy(axisV(long));
+    l.lookAt(l.position.clone().add(dir));
     l.visible = false;
     group.add(l);
     ledLights.push(l);
