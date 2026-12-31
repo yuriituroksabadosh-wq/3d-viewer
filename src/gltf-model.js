@@ -359,6 +359,14 @@ function findOpeners(parts) {
   };
   const hinges = parts.filter((p) => p.key !== 'room' && p.key !== 'facade' && hingeRoot(p));
   const handles = by(/ручк/i);
+  // Профільна ручка (U 9, Gola на фасаді), що лежить у шарі «Заміри»: у .dae вона без назви («Профиль_19»).
+  // Тонкий профіль із «Замірів» на самій пласті фасаду — теж ручка (№30/2)
+  const roomProfiles = parts.filter((p) => {
+    // лише безіменний «Профиль» (так .dae пише еластичну ручку); Gola, лінзи, LED у «Замірах» — ні (вітрина №54)
+    if (p.key !== 'room' || !/^(профиль|профіль)$/i.test(p.name.title.trim())) return false;
+    const d = [p.size.x, p.size.y, p.size.z].sort((a, b) => a - b);
+    return d[0] <= 40 && d[1] <= 60 && d[2] >= 80 && d[2] <= 3000;
+  });
   // Вбудована посудомийна машина (фасад на ній без петель відкидається донизу)
   const APPL = /посуд|dishwash|пмм|посудомий/i;
   const appliances = parts.filter((p) => p.key !== 'room' && p.key !== 'facade' && (APPL.test(p.name.title) || hasAncestor(p.node, (n) => APPL.test(n))));
@@ -460,7 +468,9 @@ function findOpeners(parts) {
     const near = hinges.filter((h) => !used.has(h) && hingeOwner.get(h) === f);
     // Ручки: у площині фасаду, не далі ніж 80 мм від нього по товщині (з будь-якого боку)
     const hs = handles.filter((h) => !used.has(h) && inPlane(h.center, 10)
-      && Math.abs(h.center[T] - f.center[T]) < s[T] / 2 + 80);
+      && Math.abs(h.center[T] - f.center[T]) < s[T] / 2 + 80)
+      .concat(roomProfiles.filter((h) => !used.has(h) && inPlane(h.center, 10) && h.box.min.y > b.min.y - 10 && h.box.max.y < b.max.y + 10
+        && Math.abs(h.center[T] - f.center[T]) < s[T] / 2 + 40));
     // Шухляда: групи, що перекриваються з фасадом у площині, з центром по висоті в межах фасаду, стоять за ним
     // (група вища за фасад — це блок з кількома шухлядами, тоді по деталях, як раніше)
     const fits = (bx) => {

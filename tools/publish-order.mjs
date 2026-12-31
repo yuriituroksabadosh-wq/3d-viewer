@@ -22,6 +22,9 @@ const log = (s) => {
   console.log(line);
   fs.appendFileSync(LOG, line + '\n');
 };
+// Будь-яке падіння (конвертер, git, прев'ю) — у лог, а не лише у вікно консолі, яке закривають
+process.on('uncaughtException', (e) => { try { fs.appendFileSync(LOG, `[${new Date().toLocaleTimeString('uk-UA')}] ПОМИЛКА: ${(e && (e.stack || e.message)) || e}\n`); } catch {} console.error(e); process.exit(1); });
+process.on('unhandledRejection', (e) => { throw e; });
 const fail = (s) => {
   log('ПОМИЛКА: ' + s);
   process.exit(1);
