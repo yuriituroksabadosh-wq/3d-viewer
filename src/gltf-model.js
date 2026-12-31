@@ -87,7 +87,11 @@ function mergeWorld(list) {
 // Кріплення й обробки всередині деталей — у режимі «як бачить клієнт» ховаються
 const TECHNICAL = /^(#[0-9]+ *)?(шкант|конфірмат|комформат|конфирмат|мініфікс|минификс|дюбель|отвір|отверстие|саморіз|саморез|шуруп|стяжк|полкотримач|ексцентрик|линия стыка|лінія стику)/i;
 
+// «Фасад…», «двері», а також з префіксом модуля: «МН_1_Фасад_1», «Пенал 2 Фасад» (№30/2)
 const isFacadeName = (n) => n.startsWith('фасад') || n === 'двері';
+// Сама деталь з префіксом модуля: «МН_1_Фасад_1», «МВ_2_В1_Фасад_Л», «Пенал_2_Фасад_внут» (№30/2) —
+// «Фасад» останнім словом (далі лише короткий хвіст). Модуль «МН - 2 Фасад + Шух» (№54) — ні; фальш-фасад нерухомий
+const isOwnFacadeName = (n) => /(^|[\s_])фасад([\s_][a-zа-яіїєґ0-9]{1,5})?$/.test(n) && !/фальш/.test(n);
 const isRoomName = (n) => n === 'стіна' || n === 'заміри' || n === 'замір';
 
 // ---- Кріплення, яких немає в .dae: шканти, конфірмати, мініфікси, дюбелі ----
@@ -358,6 +362,12 @@ function findOpeners(parts) {
   // Вбудована посудомийна машина (фасад на ній без петель відкидається донизу)
   const APPL = /посуд|dishwash|пмм|посудомий/i;
   const appliances = parts.filter((p) => p.key !== 'room' && p.key !== 'facade' && (APPL.test(p.name.title) || hasAncestor(p.node, (n) => APPL.test(n))));
+  // Вбудований холодильник: його петлі в модель не входять — двері пенала відчиняємо на петлях холодильника
+  const FRIDGE = /холодильн|fridge|морозильн/i;
+  const fridges = parts.filter((p) => p.key !== 'room' && p.key !== 'facade' && (FRIDGE.test(p.name.title) || hasAncestor(p.node, (n) => FRIDGE.test(n))));
+  const allFurn = new THREE.Box3();
+  for (const p of parts) if (p.key !== 'room') allFurn.union(p.box);
+  const furnMid = allFurn.getCenter(new THREE.Vector3());
   // Шухляда: деталі з «ящик» у назві і вся система висування (TANDEMBOX, LEGRABOX…) — крім напрямних, вони в корпусі
   const DRAWER_SYS = /ящик|яшик|шухляд|tandembox|legrabox|merivobox|metabox|antaro|intivo|innotech|arcitech|atira|modern ?box|модерн ?бокс/i;
   const RAIL = /направля|runner|movento|tandem.*направ|quadro/i;
@@ -465,7 +475,18 @@ function findOpeners(parts) {
     const app = near.length || box.length ? [] : appliances.filter((p) => !used.has(p)
       && p.box.max[U] > b.min[U] + 10 && p.box.min[U] < b.max[U] - 10 && p.box.max.y > b.min.y + 20 && p.box.min.y < b.max.y - 20
       && Math.abs(p.center[T] - f.center[T]) < 700);
-    if (!near.length && !box.length && !app.length) continue;
+    const fr = near.length || box.length || app.length ? [] : fridges.filter((p) => p.box.max[U] > b.min[U] + 10 && p.box.min[U] < b.max[U] - 10
+      && p.box.max.y > b.min.y + 20 && p.box.min.y < b.max.y - 20 && Math.abs(p.center[T] - f.center[T]) < 800);
+    // Ніша під посудомийку без самої машини в моделі (№30/2): модуль без боковин, фасад від цоколя ≥ 600 мм —
+    // відкидається донизу, як дверцята посудомийки
+    let dwNiche = false;
+    if (!near.length && !box.length && !app.length && !fr.length && t !== 1 && s.y >= 600 && b.min.y < 200 && f.node && f.node.parent) {
+      const mod = f.node.parent;
+      const inMod = (n) => { for (let o = n; o; o = o.parent) if (o === mod) return true; return false; };
+      const sib = parts.filter((p) => p !== f && inMod(p.node));
+      dwNiche = sib.length > 0 && !sib.some((p) => /(^|[\s_])бок/i.test(p.name.title));
+    }
+    if (!near.length && !box.length && !app.length && !fr.length && !dwNiche) continue;
 
     // Куди «назовні»: бік ручки; інакше — від петель / від ящика
     const avg = (list) => list.reduce((acc, p) => acc + p.center[T], 0) / list.length;
@@ -476,11 +497,12 @@ function findOpeners(parts) {
       const behind = near.filter((h) => !f.box.containsPoint(h.center));
       outSign = -(Math.sign(avg(behind.length ? behind : near) - f.center[T]) || -1);
     }
-    else outSign = -(Math.sign(avg(box.length ? box : app) - f.center[T]) || -1);
+    else if (dwNiche) outSign = Math.sign(f.center[T] - furnMid[T]) || 1;
+    else outSign = -(Math.sign(avg(box.length ? box : app.length ? app : fr) - f.center[T]) || -1);
     const out = unit(t, outSign);
     const innerT = f.center[T] - outSign * (s[T] / 2); // внутрішня площина фасаду
 
-    if (app.length) {
+    if (app.length || dwNiche) {
       // Посудомийка: вісь — нижній край фасаду, верх іде назовні й донизу
       const axis = unit(u);
       const pivot = new THREE.Vector3();
@@ -494,6 +516,22 @@ function findOpeners(parts) {
       const door = app.filter((p) => Math.min(p.size.x, p.size.y, p.size.z) <= 60 && Math.abs(p.center[T] - f.center[T]) < 80);
       openers.push({ kind: 'door', axis, pivot, sign, maxAngle: THREE.MathUtils.degToRad(85), dir: out, facade: f, parts: [f, ...hs, ...door] });
       door.concat(hs).forEach((p) => used.add(p));
+      continue;
+    }
+
+    if (fr.length) {
+      // Двері холодильника: петлі — з боку, протилежного ручці; без ручки — з краю ближчого до торця кухні
+      const low = hs.length ? hs.reduce((acc, h) => acc + h.center[U], 0) / hs.length > f.center[U] : f.center[U] < furnMid[U];
+      const axis = unit(1);
+      const pivot = new THREE.Vector3();
+      pivot[T] = innerT + outSign * s[T];
+      pivot[U] = low ? b.min[U] : b.max[U];
+      const free = f.center.clone();
+      free[U] = low ? b.max[U] : b.min[U];
+      const moved = free.clone().sub(pivot).applyAxisAngle(axis, 0.3).add(pivot).sub(free);
+      const sign = moved.dot(out) >= 0 ? 1 : -1;
+      openers.push({ kind: 'door', axis, pivot, sign, maxAngle: THREE.MathUtils.degToRad(95), dir: out, facade: f, parts: [f, ...hs] });
+      hs.forEach((p) => used.add(p));
       continue;
     }
 
@@ -672,7 +710,7 @@ export async function loadGltfModel(buffer, title) {
     if (!isRoomName(splitName(o.name).title.toLowerCase()) || o.parent && hasAncestor(o.parent, isRoomName)) return;
     for (const c of o.children) {
       let fac = 0, sides = 0;
-      c.traverse((n) => { const t = splitName(n.name).title.toLowerCase(); if (isFacadeName(t)) fac++; else if (/^(бок|боковина)\b/.test(t)) sides++; });
+      c.traverse((n) => { const t = splitName(n.name).title.toLowerCase(); if (isFacadeName(t) || isOwnFacadeName(t)) fac++; else if (/^(бок|боковина)\b/.test(t)) sides++; });
       if (fac || sides >= 2) furnInRoom.add(c);
     }
   });
@@ -688,7 +726,7 @@ export async function loadGltfModel(buffer, title) {
       part = {
         node,
         name: splitName(node.name),
-        key: hasAncestor(node, isRoomName) && !inFurn(node) ? 'room' : hasAncestor(node, isFacadeName) ? 'facade' : 'corpus',
+        key: hasAncestor(node, isRoomName) && !inFurn(node) ? 'room' : hasAncestor(node, isFacadeName) || isOwnFacadeName(splitName(node.name).title.toLowerCase()) ? 'facade' : 'corpus',
         source: [],
         meshes: [],
         box: new THREE.Box3(),
