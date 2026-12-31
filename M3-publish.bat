@@ -17,4 +17,4 @@ goto done
 "%NODE%" "%~dp0tools\publish-order.mjs"
 :done
 echo.
-pause
+timeout /t 8 >nul

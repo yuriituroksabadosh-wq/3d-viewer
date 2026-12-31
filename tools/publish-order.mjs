@@ -17,16 +17,47 @@ const SITE = 'https://yuriituroksabadosh-wq.github.io/3d-viewer/';
 const LOG = path.join(ROOT, 'publish-log.txt');
 process.chdir(ROOT);
 
+// Публікація йде у ФОНІ: вікно, яке відкриває БАЗИС, лише запускає її й закривається саме.
+// Раніше вся робота йшла в цьому вікні, і якщо його закрити, поки «Конвертую модель…», публікація вмирала мовчки
+// (№30/2, 31.12). Результат — карткою в бот, помилка — повідомленням у бот і в publish-log.txt.
+// --fg — по-старому, у цьому вікні.
+if (!process.env.M3_PUBLISH_BG && !process.argv.includes('--fg')) {
+  const child = spawn(process.execPath, process.argv.slice(1), {
+    cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, M3_PUBLISH_BG: '1' },
+  });
+  child.unref();
+  console.log('Публікація пішла у фоні — це вікно можна закривати.');
+  console.log('Коли буде готово, картка прийде в бот (зазвичай 1–3 хв). Помилку бот теж напише.');
+  process.exit(0);
+}
+
 const log = (s) => {
   const line = `[${new Date().toLocaleTimeString('uk-UA')}] ${s}`;
   console.log(line);
   fs.appendFileSync(LOG, line + '\n');
 };
 // Будь-яке падіння (конвертер, git, прев'ю) — у лог, а не лише у вікно консолі, яке закривають
-process.on('uncaughtException', (e) => { try { fs.appendFileSync(LOG, `[${new Date().toLocaleTimeString('uk-UA')}] ПОМИЛКА: ${(e && (e.stack || e.message)) || e}\n`); } catch {} console.error(e); process.exit(1); });
+process.on('uncaughtException', (e) => { try { fs.appendFileSync(LOG, `[${new Date().toLocaleTimeString('uk-UA')}] ПОМИЛКА: ${(e && (e.stack || e.message)) || e}\n`); } catch {} console.error(e); tgFail((e && e.message) || e); process.exit(1); });
 process.on('unhandledRejection', (e) => { throw e; });
+// Закрили вікно консолі / Ctrl+C / вихід — теж у лог (якщо нічого не записалось, процес убили ззовні)
+for (const sig of ['SIGHUP', 'SIGINT', 'SIGBREAK', 'SIGTERM']) {
+  process.on(sig, () => { try { fs.appendFileSync(LOG, `[${new Date().toLocaleTimeString('uk-UA')}] ПЕРЕРВАНО: ${sig === 'SIGHUP' ? 'закрили вікно публікації' : sig}\n`); } catch {} process.exit(1); });
+}
+process.on('exit', (c) => { if (c) try { fs.appendFileSync(LOG, `[${new Date().toLocaleTimeString('uk-UA')}] Публікація завершилась з кодом ${c}\n`); } catch {} });
+// Помилку — у бот (у фоні вікна немає, а лог ніхто не дивиться)
+const tgFail = (msg) => {
+  if (process.env.M3_NO_TG) return; // для тестів
+  try {
+    const code = "const fs=require('fs');const t=JSON.parse(fs.readFileSync('bot.config.json','utf8')).botToken;"
+      + "const c=JSON.parse(fs.readFileSync('keys/telegram.json','utf8')).chatId;"
+      + "fetch('https://api.telegram.org/bot'+t+'/sendMessage',{method:'POST',headers:{'content-type':'application/json'},"
+      + "body:JSON.stringify({chat_id:c,text:process.argv[1]})}).then(()=>{},()=>{});";
+    execFileSync(process.execPath, ['-e', code, '⚠️ Публікація не вдалась: ' + String(msg).slice(0, 600)], { cwd: ROOT, timeout: 20000, stdio: 'ignore' });
+  } catch {}
+};
 const fail = (s) => {
   log('ПОМИЛКА: ' + s);
+  tgFail(s);
   process.exit(1);
 };
 const node = (args) => execFileSync(process.execPath, args, { stdio: 'inherit', cwd: ROOT });
